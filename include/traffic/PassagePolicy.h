@@ -33,15 +33,13 @@ struct PassagePolicy {
         if(a && b) {overlapMs+=elapsed;overlapRun+=elapsed;if(overlapRun>maxOverlap) maxOverlap=overlapRun;}
         else overlapRun=0;
         if(strcmp(reason,"PENDING")==0) {
-            if(!b && nextB) {
-                if(sawB || !a) reason="AMBIGUOUS_SEQUENCE";
-                else {sawB=true;followMs=now-start;overlap=nextA;}
+            // Keep the first A-to-B measurement across interruptions of B.
+            if (!sawB && nextB) {
+                sawB = true;
+                followMs = now - start;
+                overlap = nextA;
             }
-            if(a && !nextA && !sawB) reason="A_ONLY";
-            // A may clear/rebreak at a trailer or axle gap while B is still held.
-            // Once forward overlap is established, preserve this same vehicle.
-            if(!a && nextA && !sawB) reason="AMBIGUOUS_REBREAK";
-
+            if (!nextA && !nextB && !sawB) reason = "A_ONLY";
         }
         bool bCleared=b && !nextB;
         // 2025 FIRST_BEAM_HIGH: while B is blocked, both limits use
@@ -53,7 +51,9 @@ struct PassagePolicy {
         if(strcmp(reason,"PENDING")==0 && sawB &&
            ((nextB && age>=delay) || (bCleared && age>delay))) qualified=true;
         a=nextA;b=nextB;
-        if((a || b) && (!bCleared || strcmp(reason,"PENDING")!=0)) return;
+        // In the 2025 FIRST_BEAM_HIGH state, an early B clear with A
+        // still blocked keeps the original timer running for the next B rise.
+        if ((a || b) && !(qualified && bCleared)) return;
         completed=finished=true;
         if(!a && !b) active=false;
         if(strcmp(reason,"PENDING")!=0) return;

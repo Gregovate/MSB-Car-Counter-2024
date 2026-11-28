@@ -112,6 +112,20 @@ int main(){
  int baseline=totalDailyCars;
  sample(1,0,2400000);sample(1,1,2400200);sample(0,1,2400400);sample(0,0,2400600);
  assert(totalDailyCars==baseline+1);
+ // November 27, 17:12:51. Replay the reported edge offsets through debounce.
+ // Drain after the passage to exercise capture while foreground work is stalled.
+ handlePassageDebugCommand("msb/traffic/CarCounter/Config/passageDebug","ON");
+ unsigned eventsBeforeReplay=events();
+ const unsigned t=2500000;
+ captureForLater(t,1,0);
+ captureForLater(t+345,1,1);
+ captureForLater(t+399,1,0);
+ captureForLater(t+611,1,1);
+ captureForLater(t+2444,0,1);
+ captureForLater(t+2847,0,0);
+ ticks=t+3000;detectCar();
+ assert(totalDailyCars==baseline+2 && abFollow_ms==345 && timeToPassMS==2847);
+ assert(events()==eventsBeforeReplay+1 && messages.back().payload.find("ACCEPTED_FORWARD")!=std::string::npos);
  std::cout<<"PASS: actual debounce/direction/count callback, reverse pair, walkers, six-second cars, stopped car, debug ON/OFF/reconnect and arch ownership\n";
 }
 '''

@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.11.28.3 — Keep the original A trip through early B interruptions.
  * 26.11.28.2 — Restore 2025 Car qualification from A-trip time while B is blocked.
  * 26.11.27.3 — Only qualified forward passages interrupt the idle arch pattern.
  *
@@ -160,7 +161,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.11.28.2";
+const char FWVersion[] = "26.11.28.3";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"

@@ -145,3 +145,21 @@ For field acceptance compare individual D4 crossings with the next EnterLog. Inc
 Two beams alone cannot distinguish a pedestrian pair from a car when their beam transitions are identical. Include pedestrians in the field comparison.
 
 Before the next show, if Car Cars/ShowTotal is still 930 and the correction has not already been applied, the existing firmware accepts a non-retained MQTT publish on msb/traffic/CarCounter/Config/countCorrection. Payload: local RTC YYYYMMDDhhmmss,show,1023 (timestamp no more than 60 seconds old). Check the next heartbeat's show field for 1023 and the current day's daily total for its previous value. This updates the season checkpoint. It does not rewrite the archived November 27 log or nightly summary. If additional official entries have accrued, reconcile the current baseline before issuing an absolute correction.
+
+
+### 26.11.28.3 — interrupted B before qualification
+
+In the 2025 FIRST_BEAM_HIGH state, an early B clear while A remains blocked
+keeps the original A timestamp. Release .2 ended the attempt at that edge.
+Release .3 continues waiting. If B is occupied when both A-based delays have
+elapsed, or becomes occupied later in the same attempt, the following B clear
+counts once. Both beams clearing before qualification ends the attempt. A B
+interval ending exactly at the deadline does not qualify on that edge.
+
+The November 27 17:12:51 D4 passage has Home Assistant beam offsets of
+0 (A broken), 345 (B broken), 399 (B clear), 611 (B broken), 2444 (A clear)
+and 2847 ms (B clear). These are reported timings, subject to delivery latency.
+The host detector integration test replays those offsets through the debounce
+and delayed capture path with a 500 ms setting. It expects one count, the
+first A-to-B time of 345 ms and total passage time of 2847 ms. Other vehicles
+require their own traces for a replay verdict.
