@@ -89,9 +89,15 @@ int main() {
         if(detector.finished && detector.accepted) countTheCar();
     };
     beam(0,0,0);
-    for(unsigned t : {1U,902U}){
-        beam(t,1,0);beam(t+100,1,1);beam(t+650,0,1);beam(t+900,0,0);
-    }
+    // First car: 471 ms on A, 50 ms clear, B then a 55 ms overlap.
+    // B clears while A is still blocked. Render that count immediately.
+    beam(1,1,0);beam(472,0,0);beam(522,0,1);beam(532,1,1);
+    assert(detector.qualified && displayedCounts.empty());
+    beam(587,1,0);
+    assert((displayedCounts==std::vector<int>{3}));
+    beam(620,0,0);
+    // Second car arrives 100 ms later. Only 55 ms on B, ordinary A lead.
+    beam(720,1,0);beam(1320,1,1);beam(1375,0,0);
     assert((displayedCounts==std::vector<int>{3,4}));
 
 }

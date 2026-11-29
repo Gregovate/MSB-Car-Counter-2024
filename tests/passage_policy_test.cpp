@@ -81,6 +81,23 @@ int main(){
  // Startup with a blocked beam cannot count a partial event.
  PassagePolicy boot;update(boot,true,false,0);update(boot,true,true,1000);
  update(boot,false,false,2000);assert(!boot.finished);forward(boot,3000);
+ // A alone, a short clear gap and B alone still do not qualify a walker.
+ PassagePolicy walker;
+ update(walker,false,false,0);update(walker,true,false,1);
+ update(walker,false,false,472);update(walker,false,true,522);
+ update(walker,false,false,1000);
+ assert(walker.finished && !walker.accepted && !strcmp(walker.reason,"GAP_WITHOUT_OVERLAP"));
+ // A resumed passage uses the original deadline, even across millis rollover.
+ // B clears exactly at 500 ms: it was never blocked at or past the deadline.
+ for(uint32_t base : {1U,0xffffff00U}) {
+  for(uint32_t clearAge : {500U,501U}) {
+   PassagePolicy boundary;
+   update(boundary,false,false,base-1);update(boundary,true,false,base);
+   update(boundary,false,false,base+380);update(boundary,false,true,base+410);
+   update(boundary,true,true,base+425);update(boundary,false,false,base+clearAge);
+   assert(boundary.finished && boundary.accepted==(clearAge>500));
+  }
+ }
  // Millis rollover and threshold boundary.
  PassagePolicy wrap;forward(wrap,0xfffffd00U);
  PassagePolicy edge;update(edge,false,false,0);update(edge,true,false,100);

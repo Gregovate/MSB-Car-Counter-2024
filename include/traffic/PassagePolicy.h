@@ -8,13 +8,13 @@ struct PassagePolicy {
     bool armed=false,active=false,started=false,finished=false,accepted=false;
     bool qualified=false,completed=false;
     // Remember a valid A-only approach for one short clear gap. A new A
-    // starts independently; a lone B still needs sustained overlap to count.
+    // starts independently; a lone B still needs A to return during B to count.
     static constexpr uint32_t approachGapMs = 100;
     bool recentApproach=false, resumedApproach=false;
     uint32_t approachClearedAt=0;
     bool a=false,b=false,sawB=false,overlap=false;
     uint32_t start=0,last=0,aMs=0,bMs=0,overlapMs=0,overlapRun=0,maxOverlap=0,followMs=0;
-    uint32_t beamMinimum=100,overlapMinimum=500;
+    uint32_t beamMinimum=100,detectDelay=500;
     const char* reason="IDLE";
     const char* order="NONE";
     void update(bool nextA,bool nextB,uint32_t now,uint32_t beamMin,uint32_t detectMin) {
@@ -25,10 +25,18 @@ struct PassagePolicy {
             if(!nextA && !nextB) return;
             resumedApproach=recentApproach && nextB && !nextA;
             recentApproach=false;
-            active=started=true;accepted=qualified=completed=false;start=last=now;
+            active=started=true;accepted=qualified=completed=false;
+            // Keep the original A clock across a recognized clear gap. Beam
+            // duration accounting below starts at this fragment's first sample.
+            last=now;
+            if (!resumedApproach) {
+                start=now;
+                beamMinimum=beamMin;
+                detectDelay=detectMin;
+            }
             a=nextA;b=nextB;sawB=nextB;overlap=nextA && nextB;
             aMs=bMs=overlapMs=overlapRun=maxOverlap=followMs=0;
-            beamMinimum=beamMin;overlapMinimum=detectMin;
+            if (resumedApproach) followMs=now-start;
             order=nextA && !nextB ? "A_THEN_B" : nextB && !nextA ? "B_FIRST":"SIMULTANEOUS";
             reason=nextA && !nextB ? "PENDING" : nextB && !nextA ? "REVERSE_B_FIRST":"AMBIGUOUS_START";
             if(resumedApproach) {
@@ -63,12 +71,12 @@ struct PassagePolicy {
         // In a delayed replay the deadline can fall between two samples.
         // At the exact B-clear timestamp the new B level is already low.
         const uint32_t age=now-start;
-        const uint32_t delay=beamMinimum>overlapMinimum ? beamMinimum : overlapMinimum;
-        // A resumed B-first fragment needs independent overlap evidence.
-        // Ordinary A-first passages retain the original A-trip deadline.
-        if(resumedApproach && aMs>=beamMinimum && bMs>=beamMinimum && maxOverlap>=overlapMinimum && maxOverlap>0) qualified=true;
-        if(!resumedApproach && strcmp(reason,"PENDING")==0 && sawB &&
-           ((nextB && age>=delay) || (bCleared && age>delay))) qualified=true;
+        const uint32_t delay=beamMinimum>detectDelay ? beamMinimum : detectDelay;
+        // After a clear gap, require A to be seen again with B to distinguish
+        // a split car from two isolated beam trips. No second hold timer.
+        const bool forwardEvidence = !resumedApproach || maxOverlap>0 || (nextA && nextB);
+        if (strcmp(reason,"PENDING")==0 && sawB && forwardEvidence &&
+            ((nextB && age>=delay) || (bCleared && age>delay))) qualified=true;
         a=nextA;b=nextB;
         // In the 2025 FIRST_BEAM_HIGH state, an early B clear with A
         // still blocked keeps the original timer running for the next B rise.
@@ -76,7 +84,8 @@ struct PassagePolicy {
         completed=finished=true;
         if(!a && !b) active=false;
         if(strcmp(reason,"PENDING")!=0) return;
-        if(!qualified) reason="B_CLEAR_BEFORE_A_DELAY";
+        if(resumedApproach && !qualified && !maxOverlap) reason="GAP_WITHOUT_OVERLAP";
+        else if(!qualified) reason="B_CLEAR_BEFORE_A_DELAY";
         else {reason="ACCEPTED_FORWARD";accepted=true;}
     }
 };

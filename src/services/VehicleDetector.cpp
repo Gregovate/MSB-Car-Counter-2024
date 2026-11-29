@@ -173,7 +173,7 @@ void reportPassage(const char* kind,int after) {
         passage.finished ? (passage.accepted ? "ACCEPT":"REJECT"):"PENDING",passage.reason,
         static_cast<unsigned long>(passage.aMs),static_cast<unsigned long>(passage.bMs),
         static_cast<unsigned long>(passage.overlapMs),static_cast<unsigned long>(passage.maxOverlap),
-        static_cast<unsigned long>(passage.beamMinimum),static_cast<unsigned long>(passage.overlapMinimum),
+        static_cast<unsigned long>(passage.beamMinimum),static_cast<unsigned long>(passage.detectDelay),
         passageCountBefore,after);
     if (passage.finished) {
         if (length < 0 || static_cast<size_t>(length) >= sizeof(message) ||
@@ -221,16 +221,17 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     setCountEventMillis(now);
     if(!rawA && !rawB && !wasBothClear)bothClearAt=now;
     wasBothClear=!rawA && !rawB;
-    if(rawA!=stableFirstBeamState) publishMQTT(MQTT_PUB_BEAM_A_STATE,String(rawA),true);
-    if(rawB!=stableSecondBeamState) publishMQTT(MQTT_PUB_BEAM_B_STATE,String(rawB),true);
+    const bool changedA=rawA!=stableFirstBeamState;
+    const bool changedB=rawB!=stableSecondBeamState;
     stableFirstBeamState=rawA;stableSecondBeamState=rawB;
     firstBeamState=stableFirstBeamState;secondBeamState=stableSecondBeamState;
     passage.update(firstBeamState,secondBeamState,now,minActivationDuration,waitDuration);
     if(passage.started) {
         clearBeforePassage=now-bothClearAt;
         ++passageSequence;passageCountBefore=totalDailyCars;
-        passageStartedLocal=passageTimestamp();passageAlarmReported=false;passageRedShown=false;
-        firstBeamTripTime=now;
+        if (!passage.resumedApproach) passageStartedLocal=passageTimestamp();
+        passageAlarmReported=false;passageRedShown=false;
+        firstBeamTripTime=passage.start;
     }
     // Restore the camera-visible qualification indication, before storage/network work.
     if(passage.qualified && !passageRedShown && !passage.finished) {
@@ -259,8 +260,12 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
             publishMQTT(MQTT_PUB_BETWEENCARS_MS,String(timeBetweenCars_ms),true);
             if (totalDailyCars!=passageCountBefore) publishMQTT(MQTT_COUNTER_LOG,"Car Counted Successfully!!");
         }
-        reportPassage("COMPLETE",totalDailyCars);
     }
+    // Apply the local red/green and OLED transition before publishing raw
+    // beam status: a broker write on this edge can block the foreground.
+    if(changedA) publishMQTT(MQTT_PUB_BEAM_A_STATE,String(rawA),true);
+    if(changedB) publishMQTT(MQTT_PUB_BEAM_B_STATE,String(rawB),true);
+    if(passage.finished) reportPassage("COMPLETE",totalDailyCars);
     // Compatibility state is observational; unqualified passages do not drive arches.
     currentCarDetectState=passage.active ? (firstBeamState && secondBeamState ? BOTH_BEAMS_HIGH:FIRST_BEAM_HIGH):WAITING_FOR_CAR;
 }

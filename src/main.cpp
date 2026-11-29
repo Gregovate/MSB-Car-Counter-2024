@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.11.29.1 — Keep the original A deadline across short gaps and prioritize local passage feedback.
  * 26.11.28.6 — Refresh the OLED at each accepted green arch transition.
  * 26.11.28.5 — Combine original A-trip timing, split-passage recovery and verified SD logging.
  * 26.11.28.4 — Recover a short A-only gap before a qualified forward crossing.
@@ -163,7 +164,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.11.28.6";
+const char FWVersion[] = "26.11.29.1";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"

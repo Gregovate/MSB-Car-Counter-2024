@@ -1,6 +1,6 @@
 # Car .15 — passage qualification and optional HA diagnostics
 
-## Current firmware 26.11.28.5
+## Current firmware 26.11.29.1
 
 Normal forward traffic uses the original A trip as the timing reference.
 An early B clear while A stays blocked preserves that timer. Qualification
@@ -9,9 +9,11 @@ green. A B-first reverse crossing makes no change to the entry total.
 
 For the #1140/#1141 pattern, a valid A-only event leaves a 100 ms window
 after A clears. A B-only start within this window can recover the forward
-crossing if the new fragment meets both beam minimums and the continuous
-overlap threshold. The original clear-gap length was unavailable. The
-regression replay uses 1 ms and reproduces the recorded beam durations.
+crossing when A reappears with B. The configured delay runs from the original
+A trip. A brief overlap suffices after that deadline. B clearing increments
+once and refreshes the OLED at green. Both beams must clear before the next
+car can count. Two isolated trips without overlap on the resumed fragment are
+rejected. The original clear-gap length for #1140/#1141 was unavailable.
 With Passage Debug enabled, completed records are appended to dated JSONL
 files under the season folder and verified by readback. See the file manager
 for download and the save-failure count since boot.
