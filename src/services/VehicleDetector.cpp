@@ -119,34 +119,87 @@ int passageCountBefore=0;
 String passageStartedLocal;
 bool passageAlarmReported=false;
 bool passageRedShown=false;
+uint32_t failedPassageSaves=0;
+
+// Use the time of the captured edge even when the foreground drains it later.
+String passageTimestamp() {
+    if (!countEventClockValid()) return "clock-unavailable";
+    const DateTime t = countEventTime();
+    char stamp[24];
+    snprintf(stamp, sizeof(stamp), "%04d-%02d-%02d %02d:%02d:%02d",
+             t.year(), t.month(), t.day(), t.hour(), t.minute(), t.second());
+    return String(stamp);
+}
+
+// Separate records with a leading newline so a partial write cannot swallow
+// the next valid JSON object. Verify the actual bytes after closing the file.
+bool savePassage(const char* message, size_t length, const String& endLocal) {
+    if (!sdAvailable) return false;
+    String path = String(seasonFolder) + "/PassageDebug-" +
+                  (endLocal == "clock-unavailable" ? String("undated") : endLocal.substring(0, 10)) + ".jsonl";
+    File file = recordingOpen(path, FILE_APPEND);
+    if (!file) return false;
+    const size_t previous = file.size();
+    bool separated = !previous || file.write(static_cast<uint8_t>('\n')) == 1;
+    const size_t offset = previous + (previous ? 1 : 0);
+    const bool written = separated &&
+        file.write(reinterpret_cast<const uint8_t*>(message), length) == length;
+    file.flush();
+    file.close();
+    if (!written) return false;
+
+    File check = recordingOpen(path, FILE_READ);
+    if (!check || check.size() != offset + length || !check.seek(offset)) return false;
+    uint8_t block[64];
+    for (size_t pos = 0; pos < length;) {
+        const size_t n = length - pos < sizeof(block) ? length - pos : sizeof(block);
+        if (check.read(block, n) != n || memcmp(block, message + pos, n)) return false;
+        pos += n;
+    }
+    return true;
+}
+
 void reportPassage(const char* kind,int after) {
-    if(!passageDebug || !mqttOnline()) return;
-    // The debug record is MQTT-only; never enqueue or append diagnostic SD data.
+    if(!passageDebug) return;
+    const String endLocal = passageTimestamp();
     char message[768];
-    snprintf(message,sizeof(message),
+    const int length = snprintf(message,sizeof(message),
         "{\"event\":%lu,\"kind\":\"%s\",\"boot\":\"%s\",\"startLocal\":\"%s\","
         "\"endLocal\":\"%s\",\"order\":\"%s\",\"decision\":\"%s\",\"reason\":\"%s\","
         "\"aMs\":%lu,\"bMs\":%lu,\"overlapMs\":%lu,\"maxOverlapMs\":%lu,"
         "\"beamMinMs\":%lu,\"detectMs\":%lu,\"before\":%d,\"after\":%d}",
         static_cast<unsigned long>(passageSequence),kind,bootTimestamp.c_str(),passageStartedLocal.c_str(),
-        getRtcTimestamp().c_str(),passage.order,
+        endLocal.c_str(),passage.order,
         passage.finished ? (passage.accepted ? "ACCEPT":"REJECT"):"PENDING",passage.reason,
         static_cast<unsigned long>(passage.aMs),static_cast<unsigned long>(passage.bMs),
         static_cast<unsigned long>(passage.overlapMs),static_cast<unsigned long>(passage.maxOverlap),
         static_cast<unsigned long>(passage.beamMinimum),static_cast<unsigned long>(passage.overlapMinimum),
         passageCountBefore,after);
+    if (passage.finished) {
+        if (length < 0 || static_cast<size_t>(length) >= sizeof(message) ||
+            !savePassage(message, static_cast<size_t>(length), endLocal)) {
+            ++failedPassageSaves;
+            Serial.println("Passage Debug: SD save or verification failed");
+            if (mqttOnline()) publishMQTT((String(topic_base_path)+"/State/passageDebugSaveFailures").c_str(),
+                                          String(failedPassageSaves),true);
+        }
+    }
+    if (!mqttOnline()) return;
     if(mqtt_client.getBufferSize()<1024 && !mqtt_client.setBufferSize(1024)) return;
     publishMQTT((String(topic_base_path)+"/Sensors/passageEvent").c_str(),String(message),false);
 }
 }
 
+uint32_t passageDebugSaveFailures() { return failedPassageSaves; }
+
 void publishPassageDebugState() {
+    publishMQTT((String(topic_base_path)+"/State/passageDebugSaveFailures").c_str(),String(failedPassageSaves),true);
     publishMQTT((String(topic_base_path)+"/State/passageDebug").c_str(),passageDebug ? "ON":"OFF",true);
 }
 void resetPassageDebugConnection() {
     // PubSubClient does not expose retain flags. Clear old commands BEFORE
     // subscribing so a retained ON cannot silently re-enable a new connection.
-    passageDebug=false;
+    // Keep local recording enabled across broker reconnects.
     publishMQTT((String(topic_base_path)+"/Config/passageDebug").c_str(),"",true);
     publishMQTT((String(topic_base_path)+"/Sensors/passageEvent").c_str(),"",true);
     publishPassageDebugState();
@@ -176,7 +229,7 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     if(passage.started) {
         clearBeforePassage=now-bothClearAt;
         ++passageSequence;passageCountBefore=totalDailyCars;
-        passageStartedLocal=getRtcTimestamp();passageAlarmReported=false;passageRedShown=false;
+        passageStartedLocal=passageTimestamp();passageAlarmReported=false;passageRedShown=false;
         firstBeamTripTime=now;
     }
     // Restore the camera-visible qualification indication, before storage/network work.
