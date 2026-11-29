@@ -13,7 +13,16 @@ class CountRecovery(unittest.TestCase):
         if not compiler: self.skipTest("g++ required for native fault-injection tests")
         source=(ROOT/"src/services/VehicleDetector.cpp").read_text(encoding="utf-8")
         body=re.search(r"void countTheCar\(\) \{.*?^\}", source, re.S|re.M).group(0)
-        harness='#define main recovery_scenarios\n#include "'+str(ROOT/"tests/count_recovery_test.cpp")+'"\n#undef main\n'+re.search(r'void recordOfficialVehicle\(\) \{.*?^\}',(ROOT/'src/services/ShowSummary.cpp').read_text(),re.S|re.M).group(0)+'\n'+body+\
+        harness='#define main recovery_scenarios\n#include "'+str(ROOT/"tests/count_recovery_test.cpp")+'"\n#undef main\n'+re.search(r'void recordOfficialVehicle\(\) \{.*?^\}',(ROOT/'src/services/ShowSummary.cpp').read_text(),re.S|re.M).group(0)+r'''
+#include "traffic/PassagePolicy.h"
+std::vector<int> displayedCounts;
+int greenAtLastFrame=0;
+void updateDisplay(){
+    assert(greenWrites==greenAtLastFrame+1);
+    greenAtLastFrame=greenWrites;
+    displayedCounts.push_back(totalDailyCars);
+}
+'''+body+\
             r"""
 int main() {
     legacy();
@@ -72,6 +81,19 @@ int main() {
     countTheCar();
     assert(totalDailyCars==2 && totalShowCars==show+1 && officialDailyPassages()==1);
     assert(vehicleActivations==events+1);
+    // Drain two close debounced passages with no main-loop redraw between.
+    traffic::PassagePolicy detector;
+    displayedCounts.clear();
+    auto beam=[&](unsigned t,bool a,bool b){
+        detector.update(a,b,t,100,500);
+        if(detector.finished && detector.accepted) countTheCar();
+    };
+    beam(0,0,0);
+    for(unsigned t : {1U,902U}){
+        beam(t,1,0);beam(t+100,1,1);beam(t+650,0,1);beam(t+900,0,0);
+    }
+    assert((displayedCounts==std::vector<int>{3,4}));
+
 }
 """
         with tempfile.TemporaryDirectory() as tmp:

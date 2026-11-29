@@ -17,7 +17,6 @@
   "include/traffic/CountPersistence.h": "d9616e525694fff088b4953a62f2f374f229ae65c8fe209bf960866886d0578b",
   "include/traffic/CountRecord.h": "dad0492b7c56e16d5d7414f0956a6a174faed0e3a561c125026e7bd194f9e747",
   "tests/count_recovery_test.cpp": "ea76365f6ec936597b07c0d003fe5f8e321723b091d4eaefa33325ef69fb5037",
-  "tests/test_count_recovery.py": "0588eb50d14c269846ba156829fbfe7dbd1aba02e42eb669bca37b7cbaa71321",
   "tests/test_configuration_ownership.py": "365c202e2adfb3157ad6772e1045997f5a192134186b76fac2ca934bf4c28492",
   "tests/test_hourly_contract.py": "f7c2c7520bf8f09f5f6c242ce6030116edac403dd9cf3e40339e71e4a8fe1f15",
   "include/traffic/OperatingSettings.h": "3e2b40d5bc04cf78c8109d75eb8288c4c2c6e4087bedf8d1db26abd311b5a335",

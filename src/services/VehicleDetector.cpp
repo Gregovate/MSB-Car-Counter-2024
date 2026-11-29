@@ -58,7 +58,7 @@ void countTheCar() {
     // The camera's green indication means the count increment succeeded.
     // Do this before synchronous SD/export work can delay visible feedback.
     digitalWrite(redArchPin,LOW);digitalWrite(greenArchPin,HIGH);
-
+    updateDisplay(); // Show this accepted count before MQTT, SD, or the next queued car.
 
     // Publish the accepted RAM count immediately. SD durability is reported
     // separately; a publication does not claim checkpoint success.
