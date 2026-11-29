@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.11.28.4 — Recover a short A-only gap before a qualified forward crossing.
  * 26.11.28.1 — Save and verify dated passage diagnostics on SD; report save failures.
  * 26.11.27.3 — Only qualified forward passages interrupt the idle arch pattern.
  *
@@ -160,7 +161,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.11.28.1";
+const char FWVersion[] = "26.11.28.4";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"

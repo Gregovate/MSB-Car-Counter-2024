@@ -142,6 +142,28 @@ int main(){
  sample(1,1,2302300);sample(1,1,2303200);n=writes;serviceIdleArchPattern();
  assert(writes==n+2 && noCarTimer==idleTimer);
  sample(1,0,2303500);sample(0,0,2303800);assert(totalDailyCars==unchanged);
+ // Reconstructed #1140/#1141. Times reproduce recorded durations; the
+ // clear interval was not logged. Exercise the real detector and arch writes.
+ const unsigned base=2400000;
+ auto beam=[&](unsigned t,bool a,bool b){ticks=base+t;processBeamSample(ticks,a,b);};
+ totalDailyCars=922;
+ beam(0,0,0);beam(1,1,0);beam(462,0,0);beam(463,0,1);
+ beam(1151,1,1);beam(1311,1,0);beam(1667,1,1);
+ assert(!passage.qualified && totalDailyCars==922);
+ beam(2167,1,1);
+ assert(passage.qualified && pins[redArchPin]==HIGH && pins[greenArchPin]==LOW);
+ beam(2936,0,1);assert(totalDailyCars==922);
+ beam(3096,0,0);
+ assert(passage.aMs==1785 && passage.bMs==2277 && passage.maxOverlap==1269 && passage.overlapMs==1429);
+ assert(totalDailyCars==923 && pins[greenArchPin]==HIGH && pins[redArchPin]==LOW);
+ // Two forward cars separated by a single clear millisecond.
+ for(unsigned t : {3100U,4001U}){
+   beam(t,1,0);beam(t+100,1,1);beam(t+650,0,1);beam(t+900,0,0);
+ }
+ assert(totalDailyCars==925);
+ // A valid isolated A followed by a reverse crossing outside the window.
+ beam(5000,1,0);beam(5461,0,0);beam(5562,0,1);beam(5762,1,1);
+ beam(6500,1,0);beam(6700,0,0);assert(totalDailyCars==925 && !passage.qualified);
  std::cout<<"PASS: actual debounce/direction/count callback, reverse pair, walkers, six-second cars, stopped car, debug ON/OFF/reconnect and arch ownership\n";
 }
 '''
