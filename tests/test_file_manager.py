@@ -36,6 +36,7 @@ bool sdAvailable=false,ready=true;int totalDailyCars=19,totalShowCars=21;
 bool countsReady(){return ready;}const char* trafficJournalHealth(){return "OK";}
 const char* trafficJournalArchiveHealth(){return sdAvailable?"OK":"SD_OFFLINE_FLASH_ONLY";}
 uint32_t trafficJournalFreeRecords(){return 3249;}const char* beamCaptureHealth(){return "OK";}
+uint32_t passageDebugSaveFailures(){return 0;}
 uint32_t beamCaptureDropped(){return 0;}
 struct File{int kind=0,cursor=0;operator bool()const{return kind!=0;}bool isDirectory(){return kind==1||kind==2;}
  File openNextFile(){++cursor;return {cursor==1?2:cursor==2?3:0,0};}
@@ -83,10 +84,10 @@ const assert=require('assert');const elements={};
 function element(){return {textContent:'',hidden:false,value:'',appendChild(){},replaceChildren(...v){this.children=v;},style:{setProperty(){}}};}
 global.document={documentElement:element(),getElementById(id){return elements[id]||(elements[id]=element());},createElement:element};
 global.setInterval=()=>0;
-global.fetch=async(url)=>({ok:true,text:async()=>url==='/storageStatus'?JSON.stringify({device:'espGateCounter',firmware:'test',seasonFolder:'/GC/2026',sdAvailable:false,countsReady:true,journalHealth:'OK',journalArchive:'SD_OFFLINE_FLASH_ONLY',journalFreeRecords:1200,beamCaptureHealth:'OK',beamCaptureDropped:0,daily:3,show:21}):'SD OFFLINE'});
+global.fetch=async(url)=>({ok:true,text:async()=>url==='/storageStatus'?JSON.stringify({device:'espGateCounter',firmware:'test',seasonFolder:'/GC/2026',sdAvailable:false,countsReady:true,journalHealth:'OK',journalArchive:'SD_OFFLINE_FLASH_ONLY',journalFreeRecords:1200,beamCaptureHealth:'OK',beamCaptureDropped:0,passageDebugSaveFailures:0,daily:3,show:21}):'SD OFFLINE'});
 '''
   checks=r'''
-setImmediate(()=>{assert.equal(elements.title.textContent,'Gate Counter File Manager');assert.equal(elements.directory.value,'/GC/2026');assert.equal(elements.health.children.length,9);assert.equal(elements.files.textContent,'SD OFFLINE');assert(elements.health.children[0].className.includes('bad'));});
+setImmediate(()=>{assert.equal(elements.title.textContent,'Gate Counter File Manager');assert.equal(elements.directory.value,'/GC/2026');assert.equal(elements.health.children.length,10);assert.equal(elements.files.textContent,'SD OFFLINE');assert(elements.health.children[0].className.includes('bad'));});
 '''
   with tempfile.TemporaryDirectory() as tmp:
    p=Path(tmp)/'page.js';p.write_text(harness+script+checks)

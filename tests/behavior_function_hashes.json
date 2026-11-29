@@ -49,7 +49,7 @@
   "showTemperatureAverage": "4aee080af561db4767b71395472dc519c4496ef730fd6b3edd78b77023c18000",
   "rememberCompletedEnvironmentHour": "c5b9343686f73dff20a47339d110f2aa1cade6990da67efadcb40ffefb8b0247",
   "publishEnvironmentHourlyState": "5fb30bbe8f6fb714b33820d6eb03b9e8bafda0b3f771c2ae10675649ceb33362",
-  "setupFileManagerRoutes": "fa6efe583c066d1c902320e22d7b5c0bf70b30eba211ca77e0d697a12d5dba7a",
+  "setupFileManagerRoutes": "c0673302b901e5289d7d0b1aad26b9b9b22b9327e4670e76fdef08e4a4b84326",
   "listSDFiles": "ef1834e1ad72972635d4e969f70d66a4e2cd9c63e40e7ce3216ea8981454fbce",
   "hexBytes": "1cd8072bed13868fa9aa6dab532ea4d226a6dcf1e0697d5bb7689186a6165e18",
   "failInspection": "019d845ee5bc0d501e4f087a4e55e9802be4603d221fdc9c4ec9d11e96b7d0d1",
@@ -160,11 +160,11 @@
   "activateTrafficVehicleEvent": "e0581e432afa8917e641bd66ddd5f6246b7198aae72307a29296fc7ccde24741",
   "removeRetiredJournalArchive": "11a0e350b8446976ea0d3ade1e7b0a0fbfd42b037c38a09745858d81d9cd10a1",
   "countTheCar": "80a910f3f9efe496f1a2fae9889be2f073fea63233b59d626d97fac9dacb2a21",
-  "reportPassage": "f4ab0b96bc8e1793eff27e688075d12ad2347cb31ea74381c6a33d847d62c670",
-  "publishPassageDebugState": "2c40672c5aef4136153ca08da72efcb486939856cf2fb8ceb247b6a42ab7357f",
-  "resetPassageDebugConnection": "002cde2ef244b2c5c439e7cfb133656db42154382b0e20957fdae96479c11f56",
+  "reportPassage": "4c342203a78e4653c2ccfc27f92ee6068a6eca53e618446deac959b3f24e0b5b",
+  "publishPassageDebugState": "94c1181d2603694c454239fe218de6984923a0ebf12d40530ff31ceee9e0fccb",
+  "resetPassageDebugConnection": "6569e81646ded2ead73d8123a3999aa456a882931bed1bda54903f71f5d75787",
   "handlePassageDebugCommand": "db5360c17c7e9385542d4c558da92b4e917350ea082b8e14d4e08a6822e99bae",
-  "processBeamSample": "46957abc555cfbe4b72f1b134f67f47a913a78eb5e84c894fd80c94adcad3fff",
+  "processBeamSample": "b12cada10aa5bf41d84d142b261faf83cfa2be19e5f1de0747ddfe884e6123b3",
   "vehicleArchFeedbackActive": "d1bed07ffcd810ee4dd3010025b24ed588b15915ea1d2a4051837f084b6458ca",
   "detectCar": "8e3c04292db9c92b7d501b70f4a850e6ab2ae9a47b63f815d633ba6ea72e1393",
   "resetBeamDetectorAfterLoss": "3d66e99b3f30bee38e17ccfb0a0705fbf2db43060c5388599778e2eaa34dbc40",
@@ -205,5 +205,7 @@
   "legacyReportHeader": "d08f0e630b6a7e5d82f0b66039b81ab4201da2e911c393dfb743b18bd3d3a74c",
   "readNightlyReport": "f9d923a2fc29f851256ed406ae6c93935e7809855b33c22bfb90ef9901da9603",
   "downloadName": "c1ad16900a70e41fab5fb85c14adc905117361c466bae3d94bccd0d7a7fbb446",
-  "downloadSDFile": "4d1318a8981d27ff46c6afe4ad561fe5f6a054876c9b9f59c1ac1f9cf79d3560"
+  "downloadSDFile": "4d1318a8981d27ff46c6afe4ad561fe5f6a054876c9b9f59c1ac1f9cf79d3560",
+  "passageTimestamp": "4e780642eb7e7ad8e462cdf366dddba4811df59b79ab09c8699d1bc53bebe748",
+  "savePassage": "9fe0f7a0a31a31e63381065044e8bf91dc939ef09fd4e1ca03f1e66a52c15310"
 }

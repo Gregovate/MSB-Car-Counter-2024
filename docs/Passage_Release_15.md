@@ -1,5 +1,23 @@
 # Car .15 — passage qualification and optional HA diagnostics
 
+## Current firmware 26.11.28.5
+
+Normal forward traffic uses the original A trip as the timing reference.
+An early B clear while A stays blocked preserves that timer. Qualification
+turns the arch red. The next qualified B clear increments once and turns it
+green. A B-first reverse crossing makes no change to the entry total.
+
+For the #1140/#1141 pattern, a valid A-only event leaves a 100 ms window
+after A clears. A B-only start within this window can recover the forward
+crossing if the new fragment meets both beam minimums and the continuous
+overlap threshold. The original clear-gap length was unavailable. The
+regression replay uses 1 ms and reproduces the recorded beam durations.
+With Passage Debug enabled, completed records are appended to dated JSONL
+files under the season folder and verified by readback. See the file manager
+for download and the save-failure count since boot.
+
+The sections below describe the historical .15 release.
+
 ## Observed failures and ownership
 
 November 17, 2026: .14 counted pedestrians and at least one confirmed reverse

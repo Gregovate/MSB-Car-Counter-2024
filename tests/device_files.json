@@ -18,5 +18,9 @@
   "tests/provision_stubs/esp_ota_ops.h": "2e4d90cc3d2452507d8eea54a55f77b8f9080db1c9dda1180624e172bfa40967",
   "tests/provision_stubs/mbedtls/sha256.h": "7175eb8f596083a16da023adda9f02a4dfb2749773ebe45bd7f6a0003f9c2c6d",
   "docs/DHT_Investigation_20261123.md": "034d46e305b3445f33d0d7d93ad2eaaf1da9a2740814aca01d5634e8a3796658",
-  "docs/DHT_Compatibility_20261123.md": "41b87c59bedf2239182d2108ff061bba2532d28af3f8b0d40fd2e58dc90af9ae"
+  "docs/DHT_Compatibility_20261123.md": "41b87c59bedf2239182d2108ff061bba2532d28af3f8b0d40fd2e58dc90af9ae",
+  "src/services/FileManagerService.cpp": "221360c0bdb912ec3fcf7ffea03604592e99d59093a7180351a25f5f2c85d82f",
+  "include/traffic/FileManagerPage.h": "d08bd2574b4b7c93c51cd58ea4c30935c7e6fc81149c8d739e8043542ef375e5",
+  "data/index.html": "fe5c1198e0986fdc6389394e35af710e3ed088354644b78cf0706e954bb7a2f1",
+  "tests/test_file_manager.py": "e63c2917b597fadc8dbf14ae2063538f36ae49cfd5137203ceb288502012f43f"
 }

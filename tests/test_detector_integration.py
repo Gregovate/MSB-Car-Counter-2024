@@ -99,7 +99,7 @@ int main(){
  auto last=messages.back().payload;assert(last.find("REVERSE_B_FIRST")!=std::string::npos);
  assert(last.find("\"before\":26,\"after\":26")!=std::string::npos);
  // Short walking-length overlap: no counts or arch writes.
- sample(1,0,20000);sample(1,1,20200);sample(0,1,20400);sample(0,0,20600);
+ sample(1,0,20000);sample(1,1,20200);sample(0,1,20400);sample(0,0,20499);
  assert(totalDailyCars==26 && writes==0);
  forward(26000);assert(totalDailyCars==27 && noCarTimer>26000 && writes==4);
  forward(32000);assert(totalDailyCars==28); // six seconds apart
@@ -164,6 +164,23 @@ int main(){
  // A valid isolated A followed by a reverse crossing outside the window.
  beam(5000,1,0);beam(5461,0,0);beam(5562,0,1);beam(5762,1,1);
  beam(6500,1,0);beam(6700,0,0);assert(totalDailyCars==925 && !passage.qualified);
+ int baseline=totalDailyCars;
+ sample(1,0,3400000);sample(1,1,3400200);sample(0,1,3400400);sample(0,0,3400600);
+ assert(totalDailyCars==baseline+1);
+ // November 27, 17:12:51. Replay the reported edge offsets through debounce.
+ // Drain after the passage to exercise capture while foreground work is stalled.
+ handlePassageDebugCommand("msb/traffic/CarCounter/Config/passageDebug","ON");
+ unsigned eventsBeforeReplay=events();
+ const unsigned t=3500000;
+ captureForLater(t,1,0);
+ captureForLater(t+345,1,1);
+ captureForLater(t+399,1,0);
+ captureForLater(t+611,1,1);
+ captureForLater(t+2444,0,1);
+ captureForLater(t+2847,0,0);
+ ticks=t+3000;detectCar();
+ assert(totalDailyCars==baseline+2 && abFollow_ms==345 && timeToPassMS==2847);
+ assert(events()==eventsBeforeReplay+1 && messages.back().payload.find("ACCEPTED_FORWARD")!=std::string::npos);
  std::cout<<"PASS: actual debounce/direction/count callback, reverse pair, walkers, six-second cars, stopped car, debug ON/OFF/reconnect and arch ownership\n";
 }
 '''

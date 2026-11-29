@@ -45,37 +45,38 @@ struct PassagePolicy {
         if(a && b) {overlapMs+=elapsed;overlapRun+=elapsed;if(overlapRun>maxOverlap) maxOverlap=overlapRun;}
         else overlapRun=0;
         if(strcmp(reason,"PENDING")==0) {
-            if(resumedApproach) {
-                // B can uncover briefly at a wheel/body gap. Require a full
-                // continuous overlap before the first qualifying B clear.
-                overlap |= nextA && nextB;
-            } else if(!b && nextB) {
-                if(sawB || !a || !nextA) reason="AMBIGUOUS_SEQUENCE";
-                else {sawB=true;followMs=now-start;overlap=true;}
+            // Keep the first A-to-B measurement across interruptions of B.
+            if (!sawB && nextB) {
+                sawB = true;
+                followMs = now - start;
+                overlap = nextA;
             }
-            if(a && !nextA && !sawB) {
+            if (!nextA && !nextB && !sawB) {
                 reason="A_ONLY";
-                recentApproach=!nextB && aMs>=beamMinimum;
+                recentApproach=aMs>=beamMinimum;
                 approachClearedAt=now;
             }
-            // A may clear/rebreak at a trailer or axle gap while B is still held.
-            // Once forward overlap is established, preserve this same vehicle.
-            if(!a && nextA && !sawB) reason="AMBIGUOUS_REBREAK";
-
         }
         bool bCleared=b && !nextB;
-        if(strcmp(reason,"PENDING")==0 && overlap && aMs>=beamMinimum &&
-            bMs>=beamMinimum && maxOverlap>=overlapMinimum) qualified=true;
+        // 2025 FIRST_BEAM_HIGH: while B is blocked, both limits use
+        // elapsed time since the initial A trip. A may already be clear.
+        // In a delayed replay the deadline can fall between two samples.
+        // At the exact B-clear timestamp the new B level is already low.
+        const uint32_t age=now-start;
+        const uint32_t delay=beamMinimum>overlapMinimum ? beamMinimum : overlapMinimum;
+        // A resumed B-first fragment needs independent overlap evidence.
+        // Ordinary A-first passages retain the original A-trip deadline.
+        if(resumedApproach && aMs>=beamMinimum && bMs>=beamMinimum && maxOverlap>=overlapMinimum && maxOverlap>0) qualified=true;
+        if(!resumedApproach && strcmp(reason,"PENDING")==0 && sawB &&
+           ((nextB && age>=delay) || (bCleared && age>delay))) qualified=true;
         a=nextA;b=nextB;
-        if(resumedApproach && a && bCleared && !qualified) return;
-        if((a || b) && (!bCleared || strcmp(reason,"PENDING")!=0)) return;
+        // In the 2025 FIRST_BEAM_HIGH state, an early B clear with A
+        // still blocked keeps the original timer running for the next B rise.
+        if ((a || b) && !(qualified && bCleared)) return;
         completed=finished=true;
         if(!a && !b) active=false;
         if(strcmp(reason,"PENDING")!=0) return;
-        if(!overlap) reason="NO_OVERLAP";
-        else if(aMs<beamMinimum) reason="SHORT_BEAM_A";
-        else if(bMs<beamMinimum) reason="SHORT_BEAM_B";
-        else if(maxOverlap<overlapMinimum) reason="SHORT_OVERLAP";
+        if(!qualified) reason="B_CLEAR_BEFORE_A_DELAY";
         else {reason="ACCEPTED_FORWARD";accepted=true;}
     }
 };
