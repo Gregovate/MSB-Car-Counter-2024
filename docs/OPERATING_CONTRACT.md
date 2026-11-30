@@ -147,6 +147,12 @@ Quiet intervals are normal on Sunday–Thursday. A count can stay unchanged for 
 
 The required HA recovery behavior and replay cases for slow nights, typical busy nights and heavier bursts are recorded in the [park captain runbook](https://github.com/Gregovate/MSB-Show-Controls/blob/main/docs/operator_runbook.md#cars-in-park-during-slow-and-busy-shows). The November 29 incident is the regression case. The calculated fallback is a release requirement pending implementation and verification.
 
+### Sunday, November 29, 2026 field result
+
+Preserve the exported totals of **722 entries and 724 exits**. The last entrance (#722) was recorded at 8:53:02 PM Central. Gate exit #724 at 9:00:13 PM closed the supplied log at **−2**. Greg's vehicle was already inside before show counting began and exited between 5:25 and 5:38 PM. A volunteer also pushed a sign backward through the Gate beams, producing one exit count. These two witnessed circumstances explain the closing difference exactly: 724 logged exits less one sign and one pre-show vehicle leaves 722 exits attributable by balance to the night's 722 admissions. The witnesses establish the explanation; the exact exit row for each remains unverified. This is a reconciliation of totals, not a passage-by-passage visual audit.
+
+**Live occupancy and trip history remained unreliable.** Gate recorded `unknown` for in-park cars on 499 of 724 exit rows. In the same 5:00–9:10 PM history window used for Friday and Saturday, Sunday's occupancy graph showed long flat stretches while traffic continued. At 7:00 PM the CSVs gave 506 entries minus 440 exits (66); at 7:46 PM they gave 617 minus 588 (29). The travel-time history showed sparse five-minute aggregates near 15 minutes; the live model used a 15-minute assumption below 80 cars. These readings cannot validate actual trip duration. HA raw Gate history showed −2 at 9:00:14 PM, then −3 at 9:04:27 and −4 at 9:11:03. Both later updates fall after the last supplied CSV row. Their causes are unverified and they do not revise the exported totals.
+
 ## Reports, weather and shared-code rules
 
 - Keep daily show summaries, hourly show buckets, CSV downloads, date selection,
