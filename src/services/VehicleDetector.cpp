@@ -122,7 +122,7 @@ uint32_t failedPassageSaves=0;
 String passageTimestamp() {
     if (!countEventClockValid()) return "clock-unavailable";
     const DateTime t = countEventTime();
-    char stamp[24];
+    char stamp[32]; // Includes the terminator for the RTC accessor ranges.
     snprintf(stamp, sizeof(stamp), "%04d-%02d-%02d %02d:%02d:%02d",
              t.year(), t.month(), t.day(), t.hour(), t.minute(), t.second());
     return String(stamp);
