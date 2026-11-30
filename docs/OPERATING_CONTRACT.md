@@ -135,6 +135,12 @@ high-volume comparison nights. Light current tests validate operation only; they
 are not evidence of park capacity. Observed peak occupancy is not automatically
 a rated/safe capacity limit or a waiting-time model.
 
+### Occupancy availability across traffic levels
+
+Quiet intervals are normal on Sunday–Thursday. A count can stay unchanged for minutes while a device continues to publish fresh samples. Car must refresh the dated entry reading even without a new passage. Gate must keep publishing its exit count and heartbeat even when it cannot validate the entrance reading. An online heartbeat alone does not establish that Gate accepted the latest entrance sample.
+
+The required HA recovery behavior and replay cases for slow nights, typical busy nights and heavier bursts are recorded in the [park captain runbook](https://github.com/Gregovate/MSB-Show-Controls/blob/main/docs/operator_runbook.md#cars-in-park-during-slow-and-busy-shows). The November 29 incident is the regression case. The calculated fallback is a release requirement pending implementation and verification.
+
 ## Reports, weather and shared-code rules
 
 - Keep daily show summaries, hourly show buckets, CSV downloads, date selection,
