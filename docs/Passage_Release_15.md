@@ -178,3 +178,14 @@ On the installed counter, check two successive A-first passes, releasing A
 then B. Look for red during qualification and green with one OLED increment
 on each B-clear. With Gate exits fixed, its live in-park balance should rise
 by two. A B-first crossing should leave the entrance count unchanged.
+
+## Car firmware 26.11.30.2
+
+Eligible entrances mark the hourly buckets pending in RAM. The scheduled
+30-second heartbeat authorizes one verified HourlyData.csv export when there
+is pending work and SD is available. Idle loop calls advance that export in
+blocks. Arrivals during a write remain pending for a later heartbeat.
+A failed export retries on a later heartbeat. With no pending work, a
+heartbeat leaves the file alone. The qualified red arch, B-clear green and
+OLED update, per-entry log, and dated MQTT occupancy publications keep their
+per-passage timing.

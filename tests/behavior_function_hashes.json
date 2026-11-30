@@ -1,6 +1,6 @@
 {
   "setup": "b1c2d0632dbe7ba0d76ee463cdb542eb110f891a2d84ae8ef18d6af2c6ed02d1",
-  "loop": "b8f7592fd68713228507564323ee72635464a3dce04911361351387154a8240a",
+  "loop": "79ef434e3a82edc28ac98d096fbce3af35f6b94de9ad1a7a2d6ed42ab20fbc05",
   "stopIdleArchPattern": "df52f8519e7bcf9ef501fad489fef71fa64fb1f7fb23f638a0968a9db5ed1806",
   "serviceIdleArchPattern": "a233d3eb32cbfba6da32d4d1eae1eb4d8fa75c3a05f88a686ccb9c695677a093",
   "initializeBeamCapture": "91260d573bda69cd22002a8e0f86651eceec1e8b9c04270fbdde5df096330c2b",
@@ -138,7 +138,7 @@
   "saveShowTotal": "a90ad8c919dfb4794c8c2d749cd99898a05596c97735c5384421f76e6f2c5d13",
   "saveDayOfMonth": "37698751be873aa620da874f4d52ef58556fbabf33b4ef31cb191ebb9efc3c51",
   "saveDaysRunning": "ef1436c79271db3cce3370717eecb6d0c975984e1d3707bdec12d86c30c96d3c",
-  "saveHourlyCounts": "617fdf4c1bb2e9bd141034bad0994e17e0aee8d39541353a3b7dc1f0fa2605b2",
+  "saveHourlyCounts": "bc263c767d25363e22f1c19198cfdfebb14f94a5da102cf99ab07984fdcf28a3",
   "saveDailyShowSummary": "09742aff4a10763895ecf742b6f04026d0f44c0e38aca3beeef6c912b5d32c53",
   "getSavedValuesOnReboot": "ec549fcd329db52eb4d4a309ecfb1b80d12dff1f68ff1a258c8e262d8e66f980",
   "checkAndCreateFile": "e96a0bb85dd5f43457d3c068fd9597ee8d1062ca8e67276ba47692def859b9a7",
@@ -211,9 +211,11 @@
   "passageNeedsPromptService": "b180601d99a190e51b46e384033bd08db8f1ea6fa8f225e431c2e6834de19a44",
   "emitBytes": "df29e6a6ed5d56c0424d4febaa2198efcf25d28892bb225b6723aaa79d38fa5c",
   "emitLine": "68bf8140c98c3b7283a7784194fa82b4e1d284adb9f23edcbcc26ffffb203e19",
-  "retryHourly": "1f6600f1f55728578efd9c2fc30c4a10d4e8797c2bde0f277c62fdcde90e7123",
+  "retryHourly": "9b541580182bc2e5f141b8df9fb82fa892cacd8544a1e09820fef9008fb0a760",
   "beginHourlyPass": "bf8304f599143697493698ca2897c05fb630a02ba1906b600b6b741b1e68f0f0",
-  "serviceHourlyCsv": "0d8a857b94621610fc6f833f7f7c0964a05a745e9e884445f4c1077cf2b672a0",
+  "serviceHourlyCsv": "0da765f5f78ed5b67c33e24b8aa3cd7dc57d60f6313f2f4d0ca77e548fe66a9e",
   "queuePassageExports": "2a9f2b54fb369ebb86cdc16d4fe72bdec643cbc6941b764a8c442c938cfd6ebc",
-  "servicePassageExports": "c9045ae86b792e88464cfe75564c868bd40f006fdc133cd5ceee5ae4335da46a"
+  "servicePassageExports": "c9045ae86b792e88464cfe75564c868bd40f006fdc133cd5ceee5ae4335da46a",
+  "takePendingHourlyRow": "f582dac068a9ded7b0020928a362c47974b374a64b71b821483a0257c096e37c",
+  "onHourlyCsvHeartbeat": "51b61969d4037db1e56cd5c0f3aa3818505f3b938655c60dc50ddf0508dce250"
 }

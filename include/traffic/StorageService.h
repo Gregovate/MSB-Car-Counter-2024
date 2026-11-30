@@ -23,4 +23,5 @@ void initSDCard();
 
 void queuePassageExports(bool official);
 void servicePassageExports();
+void onHourlyCsvHeartbeat();
 void serviceHourlyCsv();

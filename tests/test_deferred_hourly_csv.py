@@ -15,6 +15,7 @@ class DeferredHourlyCsv(unittest.TestCase):
 #include "count_recovery_test.cpp"
 #undef saveHourlyCounts
 #undef main
+volatile bool pendingSaveHourly=false; // Defined by RuntimeState in firmware.
 bool productionCardRejected(){return false;}
 bool recordingPathWritable(const String& path){
     return traffic::writablePath(path.c_str(),recordingYear(),false);
@@ -26,24 +27,32 @@ int main(){
     std::string history="Date,Hours\r\n";
     for(unsigned i=0;i<500;i++)history+=row("2026-10-01",16,i);
     disk[path]=history+row("2026-11-04",16,40);
-    hourlyCount[16]=41;
-    saveHourlyCounts();
+    for(unsigned cars=41;cars<=50;++cars){
+        hourlyCount[16]=cars;saveHourlyCounts();
+        serviceHourlyCsv();
+        assert(phase==Phase::Idle && !disk.count(path+".pending"));
+    }
+    ticks+=30000;onHourlyCsvHeartbeat();
     assert(disk[path]==history+row("2026-11-04",16,40));
     serviceHourlyCsv();serviceHourlyCsv();
     assert(phase==Phase::Writing && original.position()<=256);
     // Another passage during the copy must survive as a later absolute update.
-    hourlyCount[16]=42;saveHourlyCounts();
+    hourlyCount[16]=51;saveHourlyCounts();
     while(phase!=Phase::Idle)serviceHourlyCsv();
-    assert(disk[path]==history+row("2026-11-04",16,41));
-    ticks+=5001;
+    assert(disk[path]==history+row("2026-11-04",16,50));
+    ticks+=5001;serviceHourlyCsv();assert(phase==Phase::Idle);
+    ticks+=24999;onHourlyCsvHeartbeat();
     serviceHourlyCsv();
     while(phase==Phase::Writing)serviceHourlyCsv();
     disk[path+".pending"][20]^=1;
     while(phase!=Phase::Idle)serviceHourlyCsv();
-    assert(disk[path]==history+row("2026-11-04",16,41));
-    ticks+=5001;serviceHourlyCsv();
+    assert(disk[path]==history+row("2026-11-04",16,50));
+    ticks+=5001;serviceHourlyCsv();assert(phase==Phase::Idle);
+    ticks+=24999;onHourlyCsvHeartbeat();serviceHourlyCsv();
     while(phase!=Phase::Idle)serviceHourlyCsv();
-    assert(disk[path]==history+row("2026-11-04",16,42));
+    assert(disk[path]==history+row("2026-11-04",16,51));
+    ticks+=30000;onHourlyCsvHeartbeat();serviceHourlyCsv();
+    assert(phase==Phase::Idle); // A clean heartbeat never rewrites the CSV.
 }
 """
         with tempfile.TemporaryDirectory() as tmp:

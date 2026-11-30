@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.11.30.2 — Start pending hourly CSV exports only on the scheduled 30-second heartbeat.
  * 26.11.29.1 — Keep the original A deadline across short gaps and prioritize local passage feedback.
  * 26.11.28.6 — Refresh the OLED at each accepted green arch transition.
  * 26.11.28.5 — Combine original A-trip timing, split-passage recovery and verified SD logging.
@@ -164,7 +165,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.11.30.1";
+const char FWVersion[] = "26.11.30.2";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"
@@ -356,6 +357,7 @@ void loop() {
     // GAL 25-11-22.4: keepalive on its own clock (not starved by other publishes)
     if (millis() - lastKeepAliveMillis >= (unsigned long)mqttKeepAlive * 1000UL) {
         lastKeepAliveMillis = millis();
+        onHourlyCsvHeartbeat();
         KeepMqttAlive();
         detectCar();
         if (passageNeedsPromptService()) return;

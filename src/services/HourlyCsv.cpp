@@ -7,11 +7,14 @@ struct HourlyRow {
     String path;
     String text; // One date plus its 24 absolute bucket values.
 };
-HourlyRow active, pending;
-enum class Phase { Idle, Writing, Verifying };
+HourlyRow active;
+// Keep the event date and absolute buckets in RAM across a midnight rollover.
+uint32_t pendingDate=0;
+unsigned int pendingHours[24]{};
+String pendingPath;
+enum class Phase { Idle, Ready, Writing, Verifying };
 Phase phase=Phase::Idle;
 File original, staged;
-uint32_t nextAttempt=0;
 char line[512]; // A date and 24 uint32_t values fit in 276 bytes including CRLF.
 size_t used=0;
 bool replaced=false;
@@ -36,7 +39,6 @@ void retryHourly(const char* status) {
     original.close();
     staged.close();
     phase=Phase::Idle;
-    nextAttempt=millis()+5000UL;
     reportHourlyExportStatus(status);
 }
 
@@ -47,34 +49,51 @@ bool beginHourlyPass() {
     staged=recordingOpen(active.path+".pending",phase==Phase::Writing ? FILE_WRITE : FILE_READ);
     return original && staged;
 }
+
+void takePendingHourlyRow() {
+    char date[16];
+    snprintf(date,sizeof(date),"%04u-%02u-%02u",
+             unsigned(pendingDate/10000),unsigned(pendingDate/100%100),unsigned(pendingDate%100));
+    active.path=pendingPath;
+    active.text=date;
+    for (unsigned value:pendingHours) active.text+=","+String(value);
+    active.text+="\n";
+    pendingSaveHourly=false;
+}
 }
 
 void saveHourlyCounts() {
     if (!countsReady()) { reportHourlyExportStatus("SKIPPED_RESTORE_FAILED"); return; }
     const DateTime now=countEventTime();
-    char date[16];
-    snprintf(date,sizeof(date),"%04d-%02d-%02d",now.year(),now.month(),now.day());
-    HourlyRow row;
-    row.path=String(seasonFolder)+fileName5;
-    row.text=date;
+    const uint32_t date=now.year()*10000UL+now.month()*100UL+now.day();
+    if (pendingSaveHourly && pendingDate!=date && !active.text.length())
+        takePendingHourlyRow(); // Preserve the closed date before replacing its buckets.
+    pendingDate=date;
+    pendingPath=seasonFolder;
+    pendingPath+=fileName5;
     const auto& hours=productionActive() ? officialHourly : hourlyCount;
-    for (unsigned value:hours) row.text+=","+String(value);
-    row.text+="\n";
-    // Retain the old date if rollover precedes the first idle export.
-    if (!active.text.length() && pending.text.length() &&
-        memcmp(pending.text.c_str(),row.text.c_str(),10)) active=pending;
-    pending=row;
+    memcpy(pendingHours,hours,sizeof(pendingHours));
+    pendingSaveHourly=true;
+}
+
+void onHourlyCsvHeartbeat() {
+    // Only the scheduled heartbeat can authorize one export. Reconnects and
+    // repeated loop calls cannot consume the next pending row.
+    if (phase!=Phase::Idle || !sdAvailable || !countsReady() || productionCardRejected()) return;
+    if (!active.text.length()) {
+        if (!pendingSaveHourly) return;
+        takePendingHourlyRow();
+    }
+    phase=Phase::Ready;
 }
 
 void serviceHourlyCsv() {
+    if (phase==Phase::Idle) return;
     if (!sdAvailable || !countsReady() || productionCardRejected()) {
-        if (phase!=Phase::Idle) retryHourly("INTERRUPTED_KEEP_FILE");
+        retryHourly("INTERRUPTED_KEEP_FILE");
         return;
     }
-    if (phase==Phase::Idle) {
-        if (!pending.text.length() && !active.text.length()) return;
-        if (nextAttempt && static_cast<int32_t>(millis()-nextAttempt)<0) return;
-        if (!active.text.length()) { active=pending; pending=HourlyRow{}; }
+    if (phase==Phase::Ready) {
         if (!recordingPathWritable(active.path)) { retryHourly("PATH_BLOCKED"); return; }
         if (!persistCountState() || !recoverHourlyExport(active.path)) {
             retryHourly("SKIPPED_CHECKPOINT_FAILED"); return;
@@ -123,6 +142,5 @@ void serviceHourlyCsv() {
     }
     active=HourlyRow{};
     phase=Phase::Idle;
-    nextAttempt=millis()+5000UL;
     reportHourlyExportStatus("OK");
 }
