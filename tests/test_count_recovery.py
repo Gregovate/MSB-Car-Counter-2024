@@ -17,13 +17,19 @@ class CountRecovery(unittest.TestCase):
 #include "traffic/PassagePolicy.h"
 std::vector<int> displayedCounts;
 int greenAtLastFrame=0;
+int beforeCommitFrames=0;
+bool commitAfterDisplay(){
+    assert(displayedCounts.size()>size_t(beforeCommitFrames));
+    beforeCommitFrames=displayedCounts.size();
+    return commitCountJournal();
+}
 void queuePassageExports(bool){}
 void updateDisplay(){
     assert(greenWrites==greenAtLastFrame+1);
     greenAtLastFrame=greenWrites;
     displayedCounts.push_back(totalDailyCars);
 }
-'''+body+\
+'''+body.replace('=commitCountJournal();','=commitAfterDisplay();')+\
             r"""
 int main() {
     legacy();
@@ -84,7 +90,7 @@ int main() {
     assert(vehicleActivations==events+1);
     // Drain two close debounced passages with no main-loop redraw between.
     traffic::PassagePolicy detector;
-    displayedCounts.clear();
+    displayedCounts.clear();beforeCommitFrames=0;
     auto beam=[&](unsigned t,bool a,bool b){
         detector.update(a,b,t,100,500);
         if(detector.finished && detector.accepted) countTheCar();

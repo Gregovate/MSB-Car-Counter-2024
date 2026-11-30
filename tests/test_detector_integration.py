@@ -98,10 +98,10 @@ int main(){
  reverse(14000);assert(totalDailyCars==26 && events()==1 && writes==0);
  auto last=messages.back().payload;assert(last.find("REVERSE_B_FIRST")!=std::string::npos);
  assert(last.find("\"before\":26,\"after\":26")!=std::string::npos);
- // Short walking-length overlap: no counts or arch writes.
+ // Short A-first walk shows approach green but cannot qualify or count.
  sample(1,0,20000);sample(1,1,20200);sample(0,1,20400);sample(0,0,20499);
- assert(totalDailyCars==26 && writes==0);
- forward(26000);assert(totalDailyCars==27 && noCarTimer>26000 && writes==4);
+ assert(totalDailyCars==26 && writes==2 && pins[greenArchPin]==HIGH && pins[redArchPin]==LOW);
+ forward(26000);assert(totalDailyCars==27 && noCarTimer>26000 && writes==8);
  forward(32000);assert(totalDailyCars==28); // six seconds apart
  // Count at B-clear even while A is held; never repeat until both clear.
  sample(1,0,36000);sample(1,1,36200);sample(1,1,36800);
@@ -135,12 +135,12 @@ int main(){
  // Exercise the real idle service during a single-beam walk and B-first reverse.
  int unchanged=totalDailyCars;
  sample(0,0,2300000);serviceIdleArchPattern(); // begin cycling
- auto idleTimer=noCarTimer;
  sample(1,0,2301000);auto n=writes;serviceIdleArchPattern();
- assert(writes==n+2 && noCarTimer==idleTimer);sample(0,0,2301300);
+ assert(writes==n && pins[redArchPin]==LOW && pins[greenArchPin]==HIGH);sample(0,0,2301300);
+ auto idleTimer=noCarTimer;
  sample(0,1,2302000);serviceIdleArchPattern();
  sample(1,1,2302300);sample(1,1,2303200);n=writes;serviceIdleArchPattern();
- assert(writes==n+2 && noCarTimer==idleTimer);
+ assert(writes==n && noCarTimer==idleTimer);
  sample(1,0,2303500);sample(0,0,2303800);assert(totalDailyCars==unchanged);
  // Reconstructed #1140/#1141. Times reproduce recorded durations; the
  // clear interval was not logged. Exercise the real detector and arch writes.
@@ -180,6 +180,27 @@ int main(){
  ticks=t+3000;detectCar();
  assert(totalDailyCars==baseline+2 && abFollow_ms==345 && timeToPassMS==2847);
  assert(events()==eventsBeforeReplay+1 && messages.back().payload.find("ACCEPTED_FORWARD")!=std::string::npos);
+ // Raw B falling after the A deadline should show red while B-clear
+ // still debounces. Capture one entire approach without an intervening poll.
+ traffic::BeamTimeline front;
+ unsigned physical=3900000;
+ front.edge(physical,false,false,50,processBeamSample);
+ front.edge(physical+100,true,false,50,processBeamSample);
+ front.edge(physical+300,true,true,50,processBeamSample);
+ int atApproach=totalDailyCars;
+ front.edge(physical+800,false,false,50,processBeamSample);
+ assert(pins[redArchPin]==HIGH && pins[greenArchPin]==LOW && totalDailyCars==atApproach);
+ front.finish(physical+851,50,processBeamSample);
+ assert(pins[greenArchPin]==HIGH && totalDailyCars==atApproach+1);
+ // First sample after the qualification deadline can itself be B-clear.
+ // The qualified passage must issue red before acceptance issues green.
+ unsigned late=4000000;
+ processBeamSample(late,false,false);
+ processBeamSample(late+1,true,false);
+ processBeamSample(late+150,true,true);
+ auto beforeClear=writes;
+ processBeamSample(late+800,false,false);
+ assert(writes==beforeClear+4 && pins[redArchPin]==LOW && pins[greenArchPin]==HIGH);
  std::cout<<"PASS: actual debounce/direction/count callback, reverse pair, walkers, six-second cars, stopped car, debug ON/OFF/reconnect and arch ownership\n";
 }
 '''

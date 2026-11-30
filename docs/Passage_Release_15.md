@@ -189,3 +189,18 @@ A failed export retries on a later heartbeat. With no pending work, a
 heartbeat leaves the file alone. The qualified red arch, B-clear green and
 OLED update, per-entry log, and dated MQTT occupancy publications keep their
 per-passage timing.
+
+## Car firmware 26.11.30.3
+
+An A-first approach takes the arches from the idle pattern and shows green.
+A qualified forward passage shows red. Accepted B-clear increments the RAM
+count and drives green with the OLED redraw before flash verification, serial
+logging, MQTT, or the entrance-log append. If power fails between that redraw
+and the checkpoint, the most recently displayed car can be lost on reboot.
+Date, reset and recovery eligibility still apply. Dated occupancy publication
+and the pending 30-second hourly export retain their .2 behavior.
+
+If a stall delays a whole passage, replay now issues the qualified red transition
+even when its first eligible sample is B-clear. It cannot reconstruct the visible
+duration after the fact. Test two separate passes at the installed arches and
+check the OLED on each B-clear.

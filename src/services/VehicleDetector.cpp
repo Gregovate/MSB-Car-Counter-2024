@@ -27,6 +27,25 @@ void countTheCar() {
     // RTC snapshot
     DateTime now = countEventTime();
 
+    // Increase count for every car going through car counter regardless of time
+    totalDailyCars++;
+
+    // Increment hourly car count
+    int currentHour = now.hour();
+    hourlyCount[currentHour]++; // Live MQTT buckets include equipment checks at any hour.
+
+    // Increase Show Count only when show is open
+    if (recordPassage) recordOfficialVehicle();
+
+    // The camera's green indication means the count increment succeeded.
+    // Do this before synchronous SD/export work can delay visible feedback.
+    digitalWrite(redArchPin,LOW);digitalWrite(greenArchPin,HIGH);
+    updateDisplay(); // Show this accepted count before MQTT, SD, or the next queued car.
+
+    // Checkpoint immediately after the visible RAM count. The camera and OLED
+    // should never wait for flash program/readback or serial output.
+    const bool flashSaved=commitCountJournal();
+
     // Build a fresh timestamp string (do NOT use now.toString here)
     char timeBuf[25];
     snprintf(timeBuf, sizeof(timeBuf),
@@ -37,28 +56,11 @@ void countTheCar() {
     // Serial log (no temp/humidity here either if you don't care)
     Serial.print(timeBuf);
     Serial.print(", EnterDailyTotal (before increment) = ");
-    Serial.println(totalDailyCars);
-
-    // Increase count for every car going through car counter regardless of time
-    totalDailyCars++;
-
-    // Increment hourly car count
-    int currentHour = now.hour();
-    hourlyCount[currentHour]++; // Live MQTT buckets include equipment checks at any hour.
+    Serial.println(totalDailyCars-1);
 
     // Construct the MQTT topic dynamically
     char topic[60];
     snprintf(topic, sizeof(topic), "%s%02d", MQTT_PUB_CARS_HOURLY, currentHour);
-
-    // Increase Show Count only when show is open
-    if (recordPassage) recordOfficialVehicle();
-
-    const bool flashSaved=commitCountJournal();
-
-    // The camera's green indication means the count increment succeeded.
-    // Do this before synchronous SD/export work can delay visible feedback.
-    digitalWrite(redArchPin,LOW);digitalWrite(greenArchPin,HIGH);
-    updateDisplay(); // Show this accepted count before MQTT, SD, or the next queued car.
 
     // Publish the accepted RAM count immediately. SD durability is reported
     // separately; a publication does not claim checkpoint success.
@@ -224,12 +226,19 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     if(passage.started) {
         clearBeforePassage=now-bothClearAt;
         ++passageSequence;passageCountBefore=totalDailyCars;
+        // A forward approach immediately owns the arches, including when the
+        // idle pattern happened to have red lit at the first beam.
+        if (rawA && !rawB) {
+            stopIdleArchPattern();
+            digitalWrite(redArchPin,LOW);
+            digitalWrite(greenArchPin,HIGH);
+        }
         if (!passage.resumedApproach) passageStartedLocal=passageDebug ? passageTimestamp() : String("");
         passageAlarmReported=false;passageRedShown=false;
         firstBeamTripTime=passage.start;
     }
     // Restore the camera-visible qualification indication, before storage/network work.
-    if(passage.qualified && !passageRedShown && !passage.finished) {
+    if(passage.qualified && !passageRedShown) {
         passageRedShown=true;stopIdleArchPattern();
         digitalWrite(greenArchPin,LOW);digitalWrite(redArchPin,HIGH);
     }
@@ -265,10 +274,10 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     currentCarDetectState=passage.active ? (firstBeamState && secondBeamState ? BOTH_BEAMS_HIGH:FIRST_BEAM_HIGH):WAITING_FOR_CAR;
 }
 
-// Only qualified forward traffic can interrupt the idle arch sequence.
+// A forward approach owns the arches from A until the passage ends.
 // Keep the accepted indication while a qualified vehicle is still on a beam.
 bool vehicleArchFeedbackActive() {
-    return passage.active && passage.qualified;
+    return passage.active && (passage.qualified || strcmp(passage.reason,"PENDING")==0);
 }
 
 void detectCar(){serviceBeamCapture(debounceDelay,processBeamSample);}
