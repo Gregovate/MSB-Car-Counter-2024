@@ -26,5 +26,7 @@
   "tests/test_count_recovery.py": "d28b76e0ef649f43660d8b8f9b01ea7bc9a63427c0a29585de89bcde10d4817a",
   "src/services/CountPersistence.cpp": "4af5765d58dcff3aac4bf782c850fce4fc33d67622b0aea8176fe30e91fd8c0c",
   "include/traffic/CountPersistence.h": "3de0d51961898ccaa771bfb9d021aa3bf29f3563d641d9530dbfc05252943ad6",
-  "include/traffic/BeamTimeline.h": "396d78f4e55eecba20ff940852521a0e2bf9a76504cd9e211d3be767fa95d826"
+  "include/traffic/BeamTimeline.h": "396d78f4e55eecba20ff940852521a0e2bf9a76504cd9e211d3be767fa95d826",
+  "src/services/MqttTransport.cpp": "88bfd15dd823e90e4894274fc578bcda5f0ecc31f5bd2834b4f7c1504abbc87c",
+  "tests/test_hourly_contract.py": "d6bcba26f3a6e02f00e5f94aaebacd363b233f3c72acbb9a4d96e9ecfff6c57e"
 }

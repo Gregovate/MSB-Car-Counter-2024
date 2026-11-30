@@ -243,13 +243,15 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
         digitalWrite(greenArchPin,LOW);digitalWrite(redArchPin,HIGH);
     }
     // Alarm reports a blocked passage but never resets it or counts it twice.
-    if(passage.active && now-passage.start>=carCounterTimeout && !passageAlarmReported) {
+    if(passage.active && !passage.completed && now-passage.start>=carCounterTimeout && !passageAlarmReported) {
         passageAlarmReported=true;carStuckAlarmActive=true;
         publishMQTT(MQTT_PUB_ALARM,"ALARM_ENTER_STUCK",true);
         reportPassage("BLOCKED",totalDailyCars);
     }
     if(passage.finished) {
-        if(carStuckAlarmActive) {carStuckAlarmActive=false;publishMQTT(MQTT_PUB_ALARM,"CLEAR",true);}
+        // Release the physical indication and redraw the count before alarm telemetry.
+        const bool clearAlarm=carStuckAlarmActive;
+        carStuckAlarmActive=false;
         if(passage.accepted) {
             abFollow_ms=passage.followMs;timeToPassMS=now-passage.start;
             timeBetweenCars_ms=now-lastCarDetectedMillis;
@@ -264,6 +266,7 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
             publishMQTT(MQTT_PUB_BETWEENCARS_MS,String(timeBetweenCars_ms),true);
             if (totalDailyCars!=passageCountBefore) publishMQTT(MQTT_COUNTER_LOG,"Car Counted Successfully!!");
         }
+        if(clearAlarm) publishMQTT(MQTT_PUB_ALARM,"CLEAR",true);
     }
     // Apply the local red/green and OLED transition before publishing raw
     // beam status: a broker write on this edge can block the foreground.

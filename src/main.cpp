@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.11.30.5 — Service beams during heartbeat and release a stopped car before alarm telemetry.
  * 26.11.30.4 — Size the passage debug timestamp buffer for the RTC fields.
  * 26.11.30.3 — Restore green on A and show the accepted count before flash verification.
  * 26.11.30.2 — Start pending hourly CSV exports only on the scheduled 30-second heartbeat.
@@ -167,7 +168,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.11.30.4";
+const char FWVersion[] = "26.11.30.5";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"

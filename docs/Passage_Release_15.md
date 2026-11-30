@@ -204,3 +204,12 @@ If a stall delays a whole passage, replay now issues the qualified red transitio
 even when its first eligible sample is B-clear. It cannot reconstruct the visible
 duration after the fact. Test two separate passes at the installed arches and
 check the OLED on each B-clear.
+
+## Car firmware 26.11.30.5
+
+The December forward detector measures its qualification delay from A. A
+qualified B can remain blocked indefinitely after A clears. Red stays on.
+The configured stuck timeout (60 seconds at the park, measured from A)
+raises the alarm once. B-clear completes one count and redraws the OLED
+with green before publishing the alarm clear. The foreground drains beam
+edges between heartbeat groups and between each of the 24 hourly topics.

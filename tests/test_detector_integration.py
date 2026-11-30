@@ -201,6 +201,16 @@ int main(){
  auto beforeClear=writes;
  processBeamSample(late+800,false,false);
  assert(writes==beforeClear+4 && pins[redArchPin]==LOW && pins[greenArchPin]==HIGH);
+ // A has cleared. A stopped car holds red until the eventual B release.
+ handlePassageDebugCommand("msb/traffic/CarCounter/Config/passageDebug","OFF");
+ const int stoppedBaseline=totalDailyCars;
+ sample(1,0,5000000);sample(1,1,5000700);sample(0,1,5001000);
+ sample(0,1,5059900);assert(!carStuckAlarmActive);
+ sample(0,1,5060100);assert(carStuckAlarmActive);
+ sample(0,1,8600000);serviceIdleArchPattern();
+ assert(carStuckAlarmActive && pins[redArchPin]==HIGH && pins[greenArchPin]==LOW && totalDailyCars==stoppedBaseline);
+ sample(0,0,8600200);sample(0,0,8600900);
+ assert(!carStuckAlarmActive && pins[greenArchPin]==HIGH && pins[redArchPin]==LOW && totalDailyCars==stoppedBaseline+1);
  std::cout<<"PASS: actual debounce/direction/count callback, reverse pair, walkers, six-second cars, stopped car, debug ON/OFF/reconnect and arch ownership\n";
 }
 '''

@@ -1,5 +1,4 @@
 {
-  "src/services/MqttTransport.cpp": "1efe25062d66273dd8a4d18d7ad49d3f8c48b7704c425781bbb1531d10fcbc5d",
   "src/services/ClockCommon.cpp": "ebf91ee389e00acc7081f3135b7a68fba997f6dfa7a3d9b069c84f457a23867d",
   "src/services/WebCommon.cpp": "7055f072422081bf05e48a122618f0c6ef0d8061e4cd99883f4c701abf155eb0",
   "include/traffic/Platform.h": "96d6086f744299a115de84585fea0053a413b36fbc364d85a920c808f8e45fa2",
@@ -16,7 +15,6 @@
   "include/traffic/CountRecord.h": "dad0492b7c56e16d5d7414f0956a6a174faed0e3a561c125026e7bd194f9e747",
   "tests/count_recovery_test.cpp": "ea76365f6ec936597b07c0d003fe5f8e321723b091d4eaefa33325ef69fb5037",
   "tests/test_configuration_ownership.py": "365c202e2adfb3157ad6772e1045997f5a192134186b76fac2ca934bf4c28492",
-  "tests/test_hourly_contract.py": "f7c2c7520bf8f09f5f6c242ce6030116edac403dd9cf3e40339e71e4a8fe1f15",
   "include/traffic/OperatingSettings.h": "3e2b40d5bc04cf78c8109d75eb8288c4c2c6e4087bedf8d1db26abd311b5a335",
   "src/services/MqttConnection.cpp": "b79251d98b88ebfcb4e6def8b1dc54c50271d71c8b7cfab2febe04ace407f271",
   "tests/test_operating_release.py": "9d0797fdedceb914e3ad494b852c325248c7a327fc31282cfdfddbfcae0549f2",
