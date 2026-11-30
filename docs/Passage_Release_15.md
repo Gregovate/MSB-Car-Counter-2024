@@ -213,3 +213,16 @@ The configured stuck timeout (60 seconds at the park, measured from A)
 raises the alarm once. B-clear completes one count and redraws the OLED
 with green before publishing the alarm clear. The foreground drains beam
 edges between heartbeat groups and between each of the 24 hourly topics.
+
+## Car firmware 26.11.30.6
+
+The seven December idle pin combinations each run for 500 ms after the
+30-second inactivity interval. An ESP timer task clocks those phases during
+foreground storage or MQTT work. The detector takes exclusive control of the
+arch pins during a forward passage. Daytime warmup remains enabled.
+
+December commit 1760015 used a 950 ms qualification timer starting at the
+first stable A break, with the MQTT wait override disabled. A vehicle already
+past that deadline qualified on the first stable B break. The current firmware
+accepts the operator's configured wait. A clears independently, and a
+qualified B-clear counts once, restores green and redraws the OLED.

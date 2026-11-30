@@ -1,8 +1,8 @@
 {
   "setup": "b1c2d0632dbe7ba0d76ee463cdb542eb110f891a2d84ae8ef18d6af2c6ed02d1",
   "loop": "79ef434e3a82edc28ac98d096fbce3af35f6b94de9ad1a7a2d6ed42ab20fbc05",
-  "stopIdleArchPattern": "df52f8519e7bcf9ef501fad489fef71fa64fb1f7fb23f638a0968a9db5ed1806",
-  "serviceIdleArchPattern": "a233d3eb32cbfba6da32d4d1eae1eb4d8fa75c3a05f88a686ccb9c695677a093",
+  "stopIdleArchPattern": "3897eec748693346575f10a0ae7ed4918c55c6cfde736dee8c7e43d3d42356f3",
+  "serviceIdleArchPattern": "3eece4635a710c3b5084c7426e10686a5006515baf197302bc42189075be327d",
   "initializeBeamCapture": "91260d573bda69cd22002a8e0f86651eceec1e8b9c04270fbdde5df096330c2b",
   "serviceBeamCapture": "7b59cf6d98cb87913cdf1090752dac692d3ea422c6b86a2e52446037aed42a09",
   "publishBeamCaptureHealth": "d092a8b81b416d6ed37ce87e8ec77e55f2f11d0b9837544a35b91bf7ab9af107",

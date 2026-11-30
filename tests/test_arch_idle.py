@@ -25,20 +25,27 @@ void digitalWrite(int pin,int value){pins[pin]=value;++writes;}
 ''')
             (p/'test.cpp').write_text('#include "'+str(ROOT/'src/services/ArchEffects.cpp')+'"\n'+'''
 int main(){
- ticks=29999;serviceIdleArchPattern();assert(writes==0);
- ticks=30000;serviceIdleArchPattern();assert(writes==2);
- ticks+=500;serviceIdleArchPattern();assert(pins[redArchPin]==LOW && pins[greenArchPin]==HIGH);
+ ticks=29999;serviceIdleArchPattern();idleClock.tick();assert(writes==0);
+ ticks=30000;serviceIdleArchPattern();idleClock.tick();assert(writes==2);
+ ticks+=500;idleClock.tick();assert(pins[redArchPin]==LOW && pins[greenArchPin]==HIGH);
+ // Run the 2025 phases while the foreground is completely stalled.
+ const int red[]={HIGH,LOW,HIGH,HIGH,LOW,HIGH,LOW};
+ const int green[]={LOW,LOW,HIGH,LOW,HIGH,HIGH,HIGH};
+ for(int i=0;i<7;++i){
+     auto previous=writes;ticks+=499;idleClock.tick();assert(writes==previous);
+     ++ticks;idleClock.tick();assert(pins[redArchPin]==red[i] && pins[greenArchPin]==green[i]);
+ }
  // A qualified forward vehicle holds feedback through a long stop.
  occupied=true;pins[firstBeamPin]=HIGH;stableSecondBeamState=true;carStuckAlarmActive=true;
- auto n=writes;ticks+=600000;serviceIdleArchPattern();assert(writes==n && noCarTimer==ticks);
- ticks+=500;serviceIdleArchPattern();assert(writes==n && noCarTimer==ticks);
+ auto n=writes;ticks+=600000;serviceIdleArchPattern();idleClock.tick();assert(writes==n && noCarTimer==ticks);
+ ticks+=500;serviceIdleArchPattern();idleClock.tick();assert(writes==n && noCarTimer==ticks);
  occupied=false;pins[firstBeamPin]=LOW;stableSecondBeamState=false;carStuckAlarmActive=false;
- ticks+=29999;serviceIdleArchPattern();assert(writes==n);
- ticks+=1;serviceIdleArchPattern();assert(writes>n);
+ ticks+=29999;serviceIdleArchPattern();idleClock.tick();assert(writes==n);
+ ticks+=1;serviceIdleArchPattern();idleClock.tick();assert(writes>n);
 
 }
 ''')
-            subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I'+str(p),str(p/'test.cpp'),'-o',str(p/'test')],check=True)
+            subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I'+str(p),'-I'+str(ROOT/'tests/arch_stubs'),str(p/'test.cpp'),'-o',str(p/'test')],check=True)
             subprocess.run([str(p/'test')],check=True)
     def test_loop_prioritizes_detection_without_show_gate(self):
         s=(ROOT/'src/main.cpp').read_text()

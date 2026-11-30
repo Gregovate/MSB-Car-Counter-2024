@@ -211,11 +211,25 @@ int main(){
  assert(carStuckAlarmActive && pins[redArchPin]==HIGH && pins[greenArchPin]==LOW && totalDailyCars==stoppedBaseline);
  sample(0,0,8600200);sample(0,0,8600900);
  assert(!carStuckAlarmActive && pins[greenArchPin]==HIGH && pins[redArchPin]==LOW && totalDailyCars==stoppedBaseline+1);
+ // December timer starts at A. B before the deadline waits the remainder;
+ // B after the deadline turns red on its first stable sample.
+ waitDuration=950;
+ const int decemberBaseline=totalDailyCars;
+ processBeamSample(9000000,true,false);
+ processBeamSample(9000600,true,true);
+ processBeamSample(9000949,true,true);assert(pins[redArchPin]==LOW);
+ processBeamSample(9000950,true,true);assert(pins[redArchPin]==HIGH);
+ processBeamSample(9001100,false,true);assert(totalDailyCars==decemberBaseline);
+ processBeamSample(9001200,false,false);assert(totalDailyCars==decemberBaseline+1);
+ processBeamSample(9010000,true,false);
+ processBeamSample(9011000,true,true);assert(pins[redArchPin]==HIGH);
+ processBeamSample(9011100,false,true);
+ processBeamSample(9011200,false,false);assert(totalDailyCars==decemberBaseline+2);
  std::cout<<"PASS: actual debounce/direction/count callback, reverse pair, walkers, six-second cars, stopped car, debug ON/OFF/reconnect and arch ownership\n";
 }
 '''
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp);(p/'traffic').mkdir();(p/'traffic/Firmware.h').write_text(header+'\n#define BEAM_TEST_A firstBeamPin\n#define BEAM_TEST_B secondBeamPin\n#include \"'+str(ROOT/'tests/beam_native.h')+'\"\n')
             (p/'test.cpp').write_text(source+'\n#include "'+str(ROOT/'src/services/ArchEffects.cpp')+'"\n'+harness)
-            subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I'+str(p),'-I'+str(ROOT/'include'),str(p/'test.cpp'),'-o',str(p/'test')],check=True)
+            subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I'+str(p),'-I'+str(ROOT/'tests/arch_stubs'),'-I'+str(ROOT/'include'),str(p/'test.cpp'),'-o',str(p/'test')],check=True)
             subprocess.run([str(p/'test')],check=True)
