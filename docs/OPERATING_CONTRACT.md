@@ -135,6 +135,12 @@ high-volume comparison nights. Light current tests validate operation only; they
 are not evidence of park capacity. Observed peak occupancy is not automatically
 a rated/safe capacity limit or a waiting-time model.
 
+### Original show-night MQTT count flow
+
+In the 2025 show, every accepted entrance caused Car Counter to publish that night's running entrance total to Gate Counter over MQTT. Gate used the received value directly: **cars in park = latest nightly entrance total − Gate's nightly exit total**. Receiving the same entrance total twice therefore did not add a car. A Gate exit reduced the balance even during a lull at the entrance. Gate reported the resulting balance back to the system.
+
+The provisional occupancy buckets are **0–100 LIGHT, 101–145 MODERATE, and 146 or more BUSY**. The [park captain runbook](https://github.com/Gregovate/MSB-Show-Controls/blob/main/docs/operator_runbook.md#provisional-park-traffic-ratings) holds the operator guidance and the open question of how fill and drain rates should affect the rating.
+
 ### Occupancy availability across traffic levels
 
 Quiet intervals are normal on Sunday–Thursday. A count can stay unchanged for minutes while a device continues to publish fresh samples. Car must refresh the dated entry reading even without a new passage. Gate must keep publishing its exit count and heartbeat even when it cannot validate the entrance reading. An online heartbeat alone does not establish that Gate accepted the latest entrance sample.
