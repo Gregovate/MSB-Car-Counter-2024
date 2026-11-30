@@ -164,7 +164,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.11.29.2";
+const char FWVersion[] = "26.11.30.1";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"
@@ -342,21 +342,31 @@ void setup() {
 
 void loop() {
     detectCar(); // Beam sampling precedes all foreground maintenance.
+    if (passageNeedsPromptService()) {
+        serviceIdleArchPattern(); // Keep the normal pattern for unqualified traffic.
+        delay(1); // Yield one scheduler tick, then drain again at the top.
+        return;
+    }
     updateRecordingCalendar();
     // Retry durable saves and roll full dates even when no vehicle arrives.
     serviceCountState();
     detectCar();
+    if (passageNeedsPromptService()) return;
 
     // GAL 25-11-22.4: keepalive on its own clock (not starved by other publishes)
     if (millis() - lastKeepAliveMillis >= (unsigned long)mqttKeepAlive * 1000UL) {
         lastKeepAliveMillis = millis();
         KeepMqttAlive();
+        detectCar();
+        if (passageNeedsPromptService()) return;
     }
 
     // Run SD health check every 60 seconds GAL 25-11-23.2
     if (millis() - lastSdCheck > 60000UL) {
         lastSdCheck = millis();
         checkSdHealth();
+        detectCar();
+        if (passageNeedsPromptService()) return;
     }
     DateTime now = rtc.now();
 
@@ -366,14 +376,23 @@ void loop() {
 
     readTempandRH(); // Get Temperature and Humidity
     detectCar();
+    if (passageNeedsPromptService()) return;
 
     ElegantOTA.loop();        // Keep OTA Updates Alive
 
-    updateDisplay();
+    // The clock has one-second resolution. Accepted counts redraw directly
+    // inside countTheCar(), independently of this background refresh.
+    static unsigned long lastClockFrame=0;
+    if (millis()-lastClockFrame>=1000UL) {
+        lastClockFrame=millis();
+        updateDisplay();
+    }
     detectCar();
+    if (passageNeedsPromptService()) return;
 
     checkWiFiConnection();
     detectCar();
+    if (passageNeedsPromptService()) return;
 
     static unsigned long lastPreferCheck = 0;
     if (millis() - lastPreferCheck > 60000UL) {   // check once per minute
@@ -383,6 +402,7 @@ void loop() {
 
     timeTriggeredEvents();
     detectCar();
+    if (passageNeedsPromptService()) return;
 
     // Let vehicle detection own the outputs as soon as either beam is active.
     serviceIdleArchPattern();
@@ -396,7 +416,9 @@ void loop() {
     serviceJournalProvisioning();
     if(!journalProvisioningActive())serviceJournalInspection();
     detectCar();
+    if (passageNeedsPromptService()) return;
     serviceProductionSession();
     serviceTrafficJournal();
     detectCar();
+    if (!passageNeedsPromptService()) servicePassageExports();
 }

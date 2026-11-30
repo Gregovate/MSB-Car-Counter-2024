@@ -12,3 +12,5 @@ bool handlePassageDebugCommand(const char* topic,const char* message);
 bool vehicleArchFeedbackActive();
 
 uint32_t passageDebugSaveFailures();
+
+bool passageNeedsPromptService();

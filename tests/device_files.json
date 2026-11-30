@@ -23,5 +23,7 @@
   "include/traffic/FileManagerPage.h": "d08bd2574b4b7c93c51cd58ea4c30935c7e6fc81149c8d739e8043542ef375e5",
   "data/index.html": "fe5c1198e0986fdc6389394e35af710e3ed088354644b78cf0706e954bb7a2f1",
   "tests/test_file_manager.py": "e63c2917b597fadc8dbf14ae2063538f36ae49cfd5137203ceb288502012f43f",
-  "tests/test_count_recovery.py": "f93a3ad89a9e6b84045f2a31684ed8beaf567c824e84802822e1ccf21ee2cc85"
+  "tests/test_count_recovery.py": "c171a8dda0aef52bb9f4ce58ee9435572a12178a4008f03af198c233ac303828",
+  "src/services/CountPersistence.cpp": "4af5765d58dcff3aac4bf782c850fce4fc33d67622b0aea8176fe30e91fd8c0c",
+  "include/traffic/CountPersistence.h": "3de0d51961898ccaa771bfb9d021aa3bf29f3563d641d9530dbfc05252943ad6"
 }

@@ -17,6 +17,7 @@ class CountRecovery(unittest.TestCase):
 #include "traffic/PassagePolicy.h"
 std::vector<int> displayedCounts;
 int greenAtLastFrame=0;
+void queuePassageExports(bool){}
 void updateDisplay(){
     assert(greenWrites==greenAtLastFrame+1);
     greenAtLastFrame=greenWrites;

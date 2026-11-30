@@ -324,7 +324,7 @@ bool checkpointCountState(bool exportSD) {
 bool persistCountState(){return checkpointCountState(true);}
 bool commitCountJournal(){return checkpointCountState(false);}
 
-void serviceCountState() {
+void serviceCountState(bool allowPeriodicCheckpoint) {
     if (productionBlocked()) return;
     if (!countReady) {
         if (!retryClockRestore || !countToday()) return;
@@ -366,7 +366,7 @@ void serviceCountState() {
         saveDailyTotal(); saveShowTotal(); saveDayOfMonth();
     }
     static unsigned long lastRetry=0;
-    if (millis()-lastRetry>=5000UL) { lastRetry=millis(); persistCountState(); }
+    if (allowPeriodicCheckpoint && millis()-lastRetry>=5000UL) { lastRetry=millis(); persistCountState(); }
 }
 
 bool resetCountsForShow() {
@@ -420,7 +420,15 @@ bool writeHourlyExport(const String& path, const String& content) {
     size_t n=f ? f.print(content) : 0;
     f.flush(); f.close();
     File check=recordingOpen(pending,FILE_READ);
-    bool ok=check && check.size()==content.length() && n==content.length() && check.readString()==content;
+    // Compare exactly the bytes we wrote. Stream::readString() performs a
+    // timed read at EOF, holding up beam processing after each show car.
+    bool ok=check && check.size()==content.length() && n==content.length();
+    uint8_t block[128];
+    for (size_t pos=0; ok && pos<n;) {
+        const size_t length=(n-pos < sizeof(block)) ? n-pos : sizeof(block);
+        ok=check.read(block,length)==length && memcmp(block,content.c_str()+pos,length)==0;
+        pos+=length;
+    }
     check.close();
     if (!ok) {
         reportHourlyExportStatus("WRITE_VERIFY_FAILED");

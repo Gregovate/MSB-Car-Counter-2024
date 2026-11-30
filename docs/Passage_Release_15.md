@@ -154,3 +154,27 @@ rejected (unchanged count and idle effect); ordinary walkers rejected; slow/stop
 forward completion; OFF ceases passage messages. Review observed overlap before
 changing Car Detect ms. Keep the prior .14 binary for rollback under the existing
 procedure; rollback reintroduces its known false-count/arch defects.
+
+## Car firmware 26.11.30.1
+
+The November 30 field check on Car 26.11.29.2 showed late arch and OLED
+feedback with Passage Debug off. The retained maximum beam service gap was
+11,842 ms with zero dropped edges. That maximum includes startup and does
+not identify which call blocked during the video.
+
+The archived 2025 source in `src/CarCounterMain25.11.28.3-MQTTfix.zip`
+sets pending flags for daily, show and hourly saves in `countTheCar()` and
+appends the entrance log per vehicle. Car now uses that separation with
+the current dated occupancy and count recovery mechanisms. A qualified
+forward passage drives red. B clearing increments once, checkpoints to
+flash and drives green with an immediate count display. Each eligible
+entrance still gets its own log row. Daily and show text exports coalesce.
+The hourly exporter builds and verifies its replacement over successive
+loop calls, reading at most 256 source bytes per call. The previous complete
+file is retained through replacement. The retained dated entrance totals
+and the Gate-side balance calculation use the same contract as 26.11.29.2.
+
+On the installed counter, check two successive A-first passes, releasing A
+then B. Look for red during qualification and green with one OLED increment
+on each B-clear. With Gate exits fixed, its live in-park balance should rise
+by two. A B-first crossing should leave the entrance count unchanged.

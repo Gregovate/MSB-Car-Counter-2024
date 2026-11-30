@@ -3,7 +3,7 @@
 
 // Extracted from the production baseline; behavior fixes are separate changes.
 void countTheCar() {
-    serviceCountState(); // Captured event date owns rollover, even after a stall.
+    serviceCountState(false); // Apply rollover here. The loop owns periodic SD retries.
     serviceEventReset(); // Apply an armed logical reset before this event increments.
     // A season transition must finish before we change its durable baseline.
     if (productionBlocked() || (!productionActive() && productionDateMatches()))return;
@@ -53,7 +53,7 @@ void countTheCar() {
     // Increase Show Count only when show is open
     if (recordPassage) recordOfficialVehicle();
 
-    commitCountJournal(); // Only internal flash; no SD or network wait here.
+    const bool flashSaved=commitCountJournal();
 
     // The camera's green indication means the count increment succeeded.
     // Do this before synchronous SD/export work can delay visible feedback.
@@ -66,11 +66,10 @@ void countTheCar() {
     publishMQTT(MQTT_PUB_SHOWTOTAL, String(totalShowCars), true);
     publishMQTT(topic, String(hourlyCount[currentHour]), true);
     publishMQTT(MQTT_PUB_TIME,timeBuf);
-    persistCountState(); // SD projection follows immediate current-state publication.
-    saveDailyTotal();
+    // A failed flash commit still needs an immediate independent recovery copy.
+    if (!flashSaved) persistCountState();
+    queuePassageExports(recordPassage);
     if (!recordPassage) return;
-    saveShowTotal();
-    saveHourlyCounts();
 
     Serial.print(F("TotalDailyCars after increment: "));
     Serial.println(totalDailyCars);
@@ -100,10 +99,6 @@ void countTheCar() {
         Serial.print(totalDailyCars);
         Serial.println(F(" Logged to SD Card."));
 
-        // Only car-related MQTT here; env is handled by 10-minute task
-        publishMQTT(MQTT_PUB_TIME, timeBuf);
-        publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars));
-        start_MqttMillis = millis();
 
     } else {
         Serial.print(F("SD Card: Cannot open the file: "));
@@ -229,7 +224,7 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     if(passage.started) {
         clearBeforePassage=now-bothClearAt;
         ++passageSequence;passageCountBefore=totalDailyCars;
-        if (!passage.resumedApproach) passageStartedLocal=passageTimestamp();
+        if (!passage.resumedApproach) passageStartedLocal=passageDebug ? passageTimestamp() : String("");
         passageAlarmReported=false;passageRedShown=false;
         firstBeamTripTime=passage.start;
     }
@@ -278,3 +273,9 @@ bool vehicleArchFeedbackActive() {
 
 void detectCar(){serviceBeamCapture(debounceDelay,processBeamSample);}
 void resetBeamDetectorAfterLoss(){passage=traffic::PassagePolicy{};}
+
+// Give a moving car priority until B clears. A stopped vehicle must still
+// allow the clock, broker and storage to run, so cap each priority interval.
+bool passageNeedsPromptService() {
+    return passage.active && !passage.completed && millis()-passage.start < 3000UL;
+}

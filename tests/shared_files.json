@@ -13,8 +13,6 @@
   "tests/test_recording_calendar.py": "e789d7428b3e5a7bf15ca6e54137636edcff90e33a03d5411c0b4897aaa5429c",
   "tests/calendar_stubs/traffic/Firmware.h": "08e6dff17e287591e005e14699907eea229e811400986ab0ffbb5fe81f9adb3d",
   "tests/calendar_stubs/Preferences.h": "de0c5cf10845e7a18ac80382650c6a78283212688886262883e5d288a5bcb151",
-  "src/services/CountPersistence.cpp": "e778f38dd721966edfc6e93f7fe16a093f704b34cd361325f3c3e9abc1f910ff",
-  "include/traffic/CountPersistence.h": "d9616e525694fff088b4953a62f2f374f229ae65c8fe209bf960866886d0578b",
   "include/traffic/CountRecord.h": "dad0492b7c56e16d5d7414f0956a6a174faed0e3a561c125026e7bd194f9e747",
   "tests/count_recovery_test.cpp": "ea76365f6ec936597b07c0d003fe5f8e321723b091d4eaefa33325ef69fb5037",
   "tests/test_configuration_ownership.py": "365c202e2adfb3157ad6772e1045997f5a192134186b76fac2ca934bf4c28492",
