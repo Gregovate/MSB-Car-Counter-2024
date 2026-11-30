@@ -318,15 +318,11 @@ void getHourlyData() {
 
 void saveDailyTotal() {
     if (!countsReady()) return;
-    if (!persistCountState()) return; // Preserve exports when the checkpoint fails.
-    if (!sdAvailable) {
-        Serial.println("saveDailyTotal skipped - SD not available");
-        // GAL 25-11-26.x: still publish MQTT even if SD is unavailable
-        publishMQTT(MQTT_DEBUG_LOG,
-                    "saveDailyTotal skipped - SD not available (MQTT only)");
-        publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars));
-        return;
-    }
+    const bool sdSaved = persistCountState();
+    // A verified flash checkpoint is enough to publish even when SD export fails.
+    if (!sdSaved && !commitCountJournal()) return;
+    publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars), true);
+    if (!sdSaved || !sdAvailable) return;
 
     // Build full seasonal path safely (fileName1 already starts with '/')
     String folder = String(seasonFolder);
@@ -344,9 +340,6 @@ void saveDailyTotal() {
         publishMQTT(MQTT_DEBUG_LOG,
                     String("SD Write Failure: Unable to save daily total: ") + fullPath);
     }
-
-    // Always keep MQTT in sync with the in-RAM total
-    publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars));
 }
 
 void saveShowTotal() {

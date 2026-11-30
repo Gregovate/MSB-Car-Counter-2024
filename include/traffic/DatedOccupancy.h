@@ -7,9 +7,11 @@ constexpr char datedEntryTopic[]="msb/traffic/CarCounter/Cars/officialEntriesDat
 constexpr char liveEntryTopic[]="msb/traffic/CarCounter/Cars/liveEntriesDated";
 struct EntranceReading {
     uint32_t date=0,passages=0,stamp=0;
-    bool fresh(uint32_t today,uint32_t now) const {
-        // Allow five seconds of inter-device clock skew and four missed 30 s heartbeats.
-        return date && date==today && int64_t(now)-stamp>=-5 && int64_t(now)-stamp<=120;
+    // Only a new counting date invalidates the last accepted absolute total.
+    bool balance(uint32_t today, int exits, int& result) const {
+        if (!date || date != today) return false;
+        result = static_cast<int>(passages) - exits;
+        return true;
     }
     void encode(char (&out)[48]) const {
         snprintf(out,sizeof(out),"%lu,%lu,%lu",(unsigned long)date,(unsigned long)passages,(unsigned long)stamp);
@@ -18,7 +20,9 @@ struct EntranceReading {
         EntranceReading next;
         if(!readField(text,',',next.date) || !readField(text,',',next.passages) ||
            !readField(text,0,next.stamp) || next.passages>INT_MAX ||
-           !countDateValid(next.date) || !next.fresh(today,now) ||
+           !countDateValid(next.date) || next.date != today || !next.stamp ||
+           // Both devices encode local RTC wall time. Compare dates, not clock seconds.
+           next.stamp / 86400 != now / 86400 ||
            (date==next.date && stamp>next.stamp))return false;
         *this=next;return true;
     }

@@ -57,21 +57,37 @@ global.fetch=async url=>{
             path.write_text(js+harness)
             subprocess.run(['node',str(path)],check=True)
 
-    def test_live_dated_entrance_replay_and_expiry(self):
+    def test_nightly_balance_during_lull_reboot_and_resets(self):
         program = r'''
 #include "traffic/DatedOccupancy.h"
 #include <cassert>
 int main(){
     traffic::EntranceReading reading;
-    assert(!reading.fresh(20261127,1000));
-    assert(!reading.accept("20261126,72,998",20261127,1000));
-    assert(reading.accept("20261127,3,999",20261127,1000));
-    assert(!reading.accept("20261127,0,995",20261127,1000));
-    assert(!reading.accept("20261127,0,1100",20261127,1000));
-    assert(!reading.accept("20261127,4294967296,1000",20261127,1000));
-    assert(reading.fresh(20261127,1119) && !reading.fresh(20261127,1120));
-    char payload[48];reading.encode(payload);assert(!strcmp(payload,"20261127,3,999"));
-    assert(reading.accept("20261128,0,86499",20261128,86500));
+    const uint32_t sunday = 20261129, stamp = 1795980432; // 19:27:12 local RTC
+    int cars;
+    assert(!reading.balance(sunday, 545, cars));
+    assert(reading.accept("20261129,573,1795980432", sunday, stamp + 25));
+    assert(reading.balance(sunday, 545, cars) && cars == 28);
+    assert(reading.accept("20261129,573,1795980432", sunday, stamp + 25));
+    // No entrance for 20 minutes. Gate continues to compute each exit.
+    assert(reading.balance(sunday, 546, cars) && cars == 27);
+    assert(reading.balance(sunday, 547, cars) && cars == 26);
+    // After reboot, recover the same absolute count from the retained payload.
+    char retained[48]; reading.encode(retained);
+    traffic::EntranceReading restarted;
+    assert(restarted.accept(retained, sunday, stamp + 1200));
+    assert(restarted.balance(sunday, 547, cars) && cars == 26);
+    assert(!restarted.accept("20261129,572,1795980431", sunday, stamp + 1200));
+    assert(!restarted.accept("20261129,4294967296,1795980432", sunday, stamp));
+    assert(!restarted.balance(20261130, 0, cars));
+    assert(!restarted.accept(retained, 20261130, stamp + 86400));
+    assert(restarted.accept("20261130,0,1795996800", 20261130, 1795996800));
+    assert(restarted.balance(20261130, 0, cars) && cars == 0);
+    assert(restarted.accept("20261130,5,1796029200", 20261130, 1796029200));
+    assert(restarted.accept("20261130,0,1796057940", 20261130, 1796057940));
+    assert(restarted.accept("20261130,3,1796058360", 20261130, 1796058360));
+    // Gate resets its own daytime exits later, preserving those three entries.
+    assert(restarted.balance(20261130, 0, cars) && cars == 3);
 }
 '''
         with tempfile.TemporaryDirectory() as tmp:
