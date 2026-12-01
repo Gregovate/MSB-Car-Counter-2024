@@ -2,7 +2,7 @@
 
 Car .31 and Gate .24 use the [Show Controls publishers and topic map](https://github.com/Gregovate/MSB-Show-Controls/blob/main/firmware-interface/expected_topics.md). HA sends each counter its settings and local season start date. Verify the four returned State values for reset, opening, closing and dated extension. [Friday system check](https://github.com/Gregovate/MSB-Show-Controls/blob/main/docs/friday-system-check.md)
 
-In TEST, hourly counts include test traffic. In READY, each counter records eligible passages only during its own HA window. Car sends `Cars/officialEntriesDated` to Gate. Gate publishes the signed same-date balance on `Cars/InParkCars` and reports `unknown` when its entrance reading expires. See the [operating contract](OPERATING_CONTRACT.md) for the season boundary and [production cutover](Production_Cutover_20261124.md) for acceptance evidence.
+In TEST, hourly counts include test traffic. In READY, each counter records eligible passages only during its own HA window. Car publishes the retained running entrance total on `Cars/EnterTotal`. Gate subtracts its live exit total and publishes the signed result on `Cars/InParkCars` through closing. After reconnect Gate waits for the next ordinary entrance publication to confirm the broker's undated retained value. The regular heartbeat republishes it even during a lull. See the [operating contract](OPERATING_CONTRACT.md) for the season boundary and [production cutover](Production_Cutover_20261124.md) for acceptance evidence.
 
 ## Naming rules
 

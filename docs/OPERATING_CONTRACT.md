@@ -46,8 +46,7 @@ and nightly reports use the separate official series. Car arch feedback remains 
 before show counting (at the delayed opening for Gate). Outside the recording
 window, persist the live count as a recovery checkpoint. Only eligible passages
 enter the official event logs, hourly buckets, season totals and nightly reports.
-Gate uses dated live totals for diagnostic occupancy outside show hours and dated
-official passages from show opening through the Gate cutoff.
+Gate uses the retained live entrance total minus its daily exits throughout the day.
 
 Physical beam sensing, occupancy/stuck-beam protection and alarms must continue
 working outside the logging window. Disabling logging must not disable sensing
@@ -143,15 +142,15 @@ The provisional occupancy buckets are **0–100 LIGHT, 101–145 MODERATE, and 1
 
 ### Occupancy availability across traffic levels
 
-Car owns the nightly entrance total. Each accepted entrance, reset and reconnect publishes an absolute retained total. Gate replaces its baseline with the latest dated value. Each eligible exit subtracts from that baseline, even during a long lull. Duplicate messages are idempotent. The two independent RTCs identify the local show date; message age alone cannot retire a nightly total.
+Car publishes its absolute running total on `Cars/EnterTotal`. Gate replaces its entrance reading on receipt and subtracts its own running exit total. Every accepted exit updates the signed balance, including after closing. Repeated entrance readings leave it unchanged.
 
 At local day change both devices close the prior day and clear daily counts. Their scheduled resets still run at independently configured offsets. Gate's reset clears its exits and preserves Car's accepted entrances. Season counts survive both daily resets. The firmware schedule validator requires the effective counting window to finish by midnight.
 
-On reboot each counter restores its own verified checkpoint and reset date before publishing counts. Gate obtains the retained official and live entrance snapshots on MQTT reconnect. An older timestamp for the same series or a previous date cannot overwrite the latest accepted value. Until the first matching snapshot arrives, Gate reports unknown. During a network outage its local exit log can still use the accepted baseline. Additional entrances during disconnection reach Gate with the next absolute snapshot. A physical passage during loss of device power cannot be reconstructed from these totals.
+On reboot each counter restores its own verified checkpoint and reset date before publishing counts. After subscribing, Gate waits for the next ordinary publication to confirm the undated retained total. Car republishes on a passage or its regular heartbeat. During a network outage its local exit log can still use the accepted baseline. Additional entrances during disconnection reach Gate with the next absolute snapshot. A physical passage during loss of device power cannot be reconstructed from these totals.
 
 The Show Controls sign traffic patch (commit 682d9abb5) checks MQTT availability separately and reads the existing count and traffic entities. A Gate balance can outlast its last entrance message; public guidance still needs online counters and current reports. The bridge's automatic closing sequence (461ce7176) is a separate schedule change. Neither sign patch changes the counter MQTT topics.
 
-The required HA recovery behavior and replay cases for slow nights, typical busy nights and heavier bursts are recorded in the [park captain runbook](https://github.com/Gregovate/MSB-Show-Controls/blob/main/docs/operator_runbook.md#cars-in-park-during-slow-and-busy-shows). The November 29 incident is the regression case. The calculated fallback is a release requirement pending implementation and verification.
+HA displays Gate's fresh production balance. Closing changes admissions and reporting independently of occupancy.
 
 ### Sunday, November 29, 2026 field result
 

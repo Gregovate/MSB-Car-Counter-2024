@@ -72,11 +72,10 @@
   "docs/Shared_Season_Path_and_Gate_Warnings_20261124.md": "ff77ce87c2a3e34e9c88fffb8b3f50de89e6c4092eddd61a10651baa596cfde1",
   "tools/verify_modular.py": "7fc6fa8aa699b08819d7d964454ac695a7b60cde77a850ba62bdad706da3cbfb",
   "tests/test_verify_modular_portability.py": "0874c49c6bf942d784d3e705b61a2c976799e2aa32b160006654919d1167b029",
-  "docs/OPERATING_CONTRACT.md": "8e89ccc3b916ef2e18bef8d6834aebd78af2fcd600fb828c92fb1285560cac70",
+  "docs/OPERATING_CONTRACT.md": "649673f71a8727cd0f231dfe23aa53a2fe17843240693beb977131ee3540483c",
   "include/traffic/OccupancyPage.h": "387ef623137d3dc5b93cb656183fd66b8ebe8809723d5868624a023d622d3c79",
   "tests/test_production_session.py": "5878ed663804e5d58faaea35720d895511a9642a30ced6d278d417047d74e2f2",
-  "tests/test_occupancy.py": "385ae66656bad51ba7af1568d653fcd2845fdd8b06cfe86cea49acd8c8340f19",
-  "include/traffic/DatedOccupancy.h": "554bcfcbae74adabb9c5c0c35801ed8c350976a91e49da0bdf6f0144993c52a4",
+  "tests/test_occupancy.py": "d0a904a4e9ac8c43ab2c4b36b742874d4e98d3ff336fcb98b00e633acba39afd",
   "docs/Production_Cutover_20261124.md": "7ae05d3f7944848529d6b0267fe9874fec7193da9f7b095f588e6b0d7265e9c4",
   "include/traffic/NightlyCsv.h": "3e5808779d63808e47a9e4a3a4b4d84e991ca33aa8ca4dedc4a24d53a5139dba"
 }

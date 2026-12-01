@@ -1,6 +1,5 @@
 #include "traffic/Firmware.h"
 #include "traffic/LivePassage.h"
-#include "traffic/DatedOccupancy.h"
 
 // Extracted from the production baseline; behavior fixes are separate changes.
 
@@ -8,14 +7,6 @@
 void publishMQTT(const char *topic, const String &message, bool retainFlag) {
     if (!countTopicPublishable(topic) || !mqttOnline()) return;
     mqtt_client.publish(topic,message.c_str(),retainFlag);
-    if(productionActive() && strcmp(topic,MQTT_PUB_ENTER_CARS)==0 && officialCountDate()) {
-        traffic::EntranceReading reading;
-        reading.date=officialCountDate();reading.passages=officialDailyPassages();reading.stamp=rtc.now().unixtime();
-        char payload[48];reading.encode(payload);mqtt_client.publish(traffic::datedEntryTopic,payload,true);
-        reading.passages=totalDailyCars;
-        reading.encode(payload);
-        mqtt_client.publish(traffic::liveEntryTopic,payload,true);
-    }
     start_MqttMillis=millis();
 }
 
