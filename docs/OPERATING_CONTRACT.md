@@ -135,6 +135,30 @@ high-volume comparison nights. Light current tests validate operation only; they
 are not evidence of park capacity. Observed peak occupancy is not automatically
 a rated/safe capacity limit or a waiting-time model.
 
+### Original show-night MQTT count flow
+
+In the 2025 show, every accepted entrance caused Car Counter to publish that night's running entrance total to Gate Counter over MQTT. Gate used the received value directly: **cars in park = latest nightly entrance total − Gate's nightly exit total**. Receiving the same entrance total twice therefore did not add a car. A Gate exit reduced the balance even during a lull at the entrance. Gate reported the resulting balance back to the system.
+
+The provisional occupancy buckets are **0–100 LIGHT, 101–145 MODERATE, and 146 or more BUSY**. The [park captain runbook](https://github.com/Gregovate/MSB-Show-Controls/blob/main/docs/operator_runbook.md#provisional-park-traffic-ratings) holds the operator guidance and the open question of how fill and drain rates should affect the rating.
+
+### Occupancy availability across traffic levels
+
+Car owns the nightly entrance total. Each accepted entrance, reset and reconnect publishes an absolute retained total. Gate replaces its baseline with the latest dated value. Each eligible exit subtracts from that baseline, even during a long lull. Duplicate messages are idempotent. The two independent RTCs identify the local show date; message age alone cannot retire a nightly total.
+
+At local day change both devices close the prior day and clear daily counts. Their scheduled resets still run at independently configured offsets. Gate's reset clears its exits and preserves Car's accepted entrances. Season counts survive both daily resets. The firmware schedule validator requires the effective counting window to finish by midnight.
+
+On reboot each counter restores its own verified checkpoint and reset date before publishing counts. Gate obtains the retained official and live entrance snapshots on MQTT reconnect. An older timestamp for the same series or a previous date cannot overwrite the latest accepted value. Until the first matching snapshot arrives, Gate reports unknown. During a network outage its local exit log can still use the accepted baseline. Additional entrances during disconnection reach Gate with the next absolute snapshot. A physical passage during loss of device power cannot be reconstructed from these totals.
+
+The Show Controls sign traffic patch (commit 682d9abb5) checks MQTT availability separately and reads the existing count and traffic entities. A Gate balance can outlast its last entrance message; public guidance still needs online counters and current reports. The bridge's automatic closing sequence (461ce7176) is a separate schedule change. Neither sign patch changes the counter MQTT topics.
+
+The required HA recovery behavior and replay cases for slow nights, typical busy nights and heavier bursts are recorded in the [park captain runbook](https://github.com/Gregovate/MSB-Show-Controls/blob/main/docs/operator_runbook.md#cars-in-park-during-slow-and-busy-shows). The November 29 incident is the regression case. The calculated fallback is a release requirement pending implementation and verification.
+
+### Sunday, November 29, 2026 field result
+
+Preserve the exported totals of **722 entries and 724 exits**. The last entrance (#722) was recorded at 8:53:02 PM Central. Gate exit #724 at 9:00:13 PM closed the supplied log at **−2**. Greg's vehicle was already inside before show counting began and exited between 5:25 and 5:38 PM. A volunteer also pushed a sign backward through the Gate beams, producing one exit count. These two witnessed circumstances explain the closing difference exactly: 724 logged exits less one sign and one pre-show vehicle leaves 722 exits attributable by balance to the night's 722 admissions. The witnesses establish the explanation; the exact exit row for each remains unverified. This is a reconciliation of totals, not a passage-by-passage visual audit.
+
+**Live occupancy and trip history remained unreliable.** Gate recorded `unknown` for in-park cars on 499 of 724 exit rows. In the same 5:00–9:10 PM history window used for Friday and Saturday, Sunday's occupancy graph showed long flat stretches while traffic continued. At 7:00 PM the CSVs gave 506 entries minus 440 exits (66); at 7:46 PM they gave 617 minus 588 (29). The travel-time history showed sparse five-minute aggregates near 15 minutes; the live model used a 15-minute assumption below 80 cars. These readings cannot validate actual trip duration. HA raw Gate history showed −2 at 9:00:14 PM, then −3 at 9:04:27 and −4 at 9:11:03. Both later updates fall after the last supplied CSV row. Their causes are unverified and they do not revise the exported totals.
+
 ## Reports, weather and shared-code rules
 
 - Keep daily show summaries, hourly show buckets, CSV downloads, date selection,

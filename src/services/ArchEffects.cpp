@@ -1,4 +1,13 @@
 #include "traffic/Firmware.h"
+#include "traffic/LivePassage.h"
+#include <Ticker.h>
+
+namespace {
+Ticker idleClock;
+portMUX_TYPE archMux = portMUX_INITIALIZER_UNLOCKED;
+bool idleEnabled = false;
+unsigned long lastPassage = 0;
+}
 
 // Extracted from the production baseline; behavior fixes are separate changes.
 void playPattern() {
@@ -70,13 +79,44 @@ void playPattern() {
     }
 }
 
-// Restart the idle interval while a qualified forward vehicle owns the arches.
+// Wait for any in-progress idle GPIO write before the detector takes the pins.
 void stopIdleArchPattern() {
-    currentPatternState=INITIAL_OFF;patternModeMillis=millis();
+    portENTER_CRITICAL(&archMux);
+    idleEnabled = false;
+    currentPatternState = INITIAL_OFF;
+    patternModeMillis = millis();
+    portEXIT_CRITICAL(&archMux);
 }
+
 void serviceIdleArchPattern() {
-    if(vehicleArchFeedbackActive()) {
-        noCarTimer=millis();stopIdleArchPattern();return;
+    static bool started = false;
+    if (!started) {
+        // ESP timer task: SD writes and MQTT work in loop() cannot stretch
+        // every 500 ms idle phase. This callback only touches idle state/GPIO.
+        idleClock.attach_ms(10, []() {
+            portENTER_CRITICAL(&archMux);
+            if (idleEnabled && millis() - lastPassage >= 30000UL) playPattern();
+            portEXIT_CRITICAL(&archMux);
+        });
+        started = true;
     }
-    if(millis()-noCarTimer>=30000UL) playPattern();
+    if(livePassagesEnabled()) return; // Live beam task owns idle arbitration.
+    if (vehicleArchFeedbackActive()) {
+        noCarTimer = millis();
+        stopIdleArchPattern();
+        return;
+    }
+    portENTER_CRITICAL(&archMux);
+    lastPassage = noCarTimer;
+    idleEnabled = true;
+    portEXIT_CRITICAL(&archMux);
+}
+
+void setLiveIdleOwnership(bool occupied) {
+    portENTER_CRITICAL(&archMux);
+    if(occupied || !idleEnabled) {
+        lastPassage=millis();patternModeMillis=lastPassage;currentPatternState=INITIAL_OFF;
+    }
+    idleEnabled=!occupied;
+    portEXIT_CRITICAL(&archMux);
 }

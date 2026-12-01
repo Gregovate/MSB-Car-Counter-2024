@@ -23,13 +23,14 @@ bool mqttOnline(){return mqtt_client.connected();}
 bool restored=true;bool countsReady(){return restored;}
 int hourlyCount[24]={};
 std::map<std::string,std::string> retained;
-unsigned errors=0;
+unsigned errors=0,beamPolls=0;
+void detectCar(){++beamPolls;}
 void publishDebugLog(const char*){++errors;}
 void publishMQTT(const char* topic,const String& value,bool retain){assert(retain);assert(std::string(topic).find("//")==std::string::npos);assert(std::string(topic).size()+value.size()+7<=mqtt_client.size);retained[topic]=value;}
 '''+definitions+'\n'+function(source,'publishHourlySnapshot')+r'''
 int main(){
  for(int i=0;i<24;++i)hourlyCount[i]=i*13;
- publishHourlySnapshot();assert(retained.size()==25);
+ publishHourlySnapshot();assert(retained.size()==25 && beamPolls==24);
  std::string expected="[";
  for(int i=0;i<24;++i){if(i)expected+=",";expected+=std::to_string(i*13);char t[96];snprintf(t,sizeof(t),"%s%02d",MQTT_PUB_CARS_HOURLY,i);assert(retained[t]==std::to_string(i*13));}expected+="]";
  assert(retained[MQTT_PUB_HOURLY_JSON]==expected);

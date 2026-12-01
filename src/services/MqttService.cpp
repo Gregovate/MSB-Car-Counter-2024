@@ -1,4 +1,5 @@
 #include "traffic/Firmware.h"
+#include "traffic/LivePassage.h"
 #include "traffic/DatedOccupancy.h"
 
 // Extracted from the production baseline; behavior fixes are separate changes.
@@ -31,9 +32,11 @@ void publishMQTT(const char *topic, const String &message) {
 void KeepMqttAlive() {
     publishPassageDebugState();
     publishTimingConfig();
+    detectCar(); // Drain captured edges between heartbeat publication groups.
     publishOperatingSettings();
     publishMQTT(MQTT_PUB_ALARM, carStuckAlarmActive ? "ALARM_ENTER_STUCK" : "CLEAR", true);
     publishCountHealth();
+    detectCar(); // Drain captured edges between heartbeat publication groups.
 
     // ---- Heartbeat (retained, ONLY here to prevent show spam) ----
     // GAL 25-11-22.3: keep firmware visible for dashboards (retained overwrite)
@@ -62,6 +65,7 @@ void KeepMqttAlive() {
             showStartY, showStartM, showStartD);
     // HA owns Config/showStartDate. Accepted value is published under State.
     publishRecordingCalendar();
+    detectCar(); // Drain captured edges between heartbeat publication groups.
     // Applied schedule values are published by the shared operating service.
 
     // Make sure Calendar branch exists & is retained on connect
@@ -117,4 +121,5 @@ void callback(char* topic, byte* payload, unsigned int length) {
 
 void applyOperatingDetector(int alarmMs,int detectMs) {
     carCounterTimeout=alarmMs;waitDuration=detectMs;
+    syncLiveDetectorSettings(detectMs,alarmMs);
 }

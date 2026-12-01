@@ -20,3 +20,8 @@ void getSavedValuesOnReboot();
 void checkAndCreateFile(const String &fileName, const String &header = "");
 void createAndInitializeHourlyFile(const String &fileName);
 void initSDCard();
+
+void queuePassageExports(bool official);
+void servicePassageExports();
+void onHourlyCsvHeartbeat();
+void serviceHourlyCsv();

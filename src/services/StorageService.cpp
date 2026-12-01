@@ -316,17 +316,19 @@ void getHourlyData() {
     }
 }
 
+namespace {
+bool dailyExportPending=false;
+bool showExportPending=false;
+unsigned long lastDailyAttempt=0, lastShowAttempt=0;
+}
+
 void saveDailyTotal() {
     if (!countsReady()) return;
-    if (!persistCountState()) return; // Preserve exports when the checkpoint fails.
-    if (!sdAvailable) {
-        Serial.println("saveDailyTotal skipped - SD not available");
-        // GAL 25-11-26.x: still publish MQTT even if SD is unavailable
-        publishMQTT(MQTT_DEBUG_LOG,
-                    "saveDailyTotal skipped - SD not available (MQTT only)");
-        publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars));
-        return;
-    }
+    const bool sdSaved = persistCountState();
+    // A verified flash checkpoint is enough to publish even when SD export fails.
+    if (!sdSaved && !commitCountJournal()) return;
+    publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars), true);
+    if (!sdSaved || !sdAvailable) return;
 
     // Build full seasonal path safely (fileName1 already starts with '/')
     String folder = String(seasonFolder);
@@ -336,17 +338,15 @@ void saveDailyTotal() {
 
     myFile = recordingOpen(fullPath, FILE_WRITE);  // overwrite same as before
     if (myFile) {
-        myFile.print(totalDailyCars);
+        const size_t written=myFile.print(totalDailyCars);
         myFile.close();
+        if (written==String(totalDailyCars).length()) dailyExportPending=false;
     } else {
         Serial.print(F("SD Card: Cannot open the file: "));
         Serial.println(fullPath);
         publishMQTT(MQTT_DEBUG_LOG,
                     String("SD Write Failure: Unable to save daily total: ") + fullPath);
     }
-
-    // Always keep MQTT in sync with the in-RAM total
-    publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars));
 }
 
 void saveShowTotal() {
@@ -392,15 +392,16 @@ void saveShowTotal() {
     myFile.flush();
     myFile.close();
 
-    if (n == 0) {
-        publishMQTT(MQTT_DEBUG_LOG,
-            String("SD FAIL saveShowTotal write0: ") + fullPath, false);
-
-        publishSdDiag_("write", fullPath.c_str(), "w", "write_0");
+    if (n == String(totalShowCars).length()) {
+        showExportPending=false;
     } else {
-        // Optional: breadcrumb success (retained)
-        publishSdDiag_("write", fullPath.c_str(), "w", "ok");
+        publishMQTT(MQTT_DEBUG_LOG,
+            String("SD FAIL saveShowTotal short write: ") + fullPath, false);
+
+        publishSdDiag_("write", fullPath.c_str(), "w", "short_write");
     }
+    // The scheduled SD check reports health. A successful car passage must
+    // never scan the FAT for free space before serving the next beam edge.
 
     publishMQTT(MQTT_PUB_SHOWTOTAL, String(totalShowCars));
 }
@@ -463,124 +464,28 @@ void saveDaysRunning() {
     publishMQTT(MQTT_PUB_DAYSRUNNING, String(daysRunning));
 }
 
-void saveHourlyCounts() {
-    if (!countsReady()) { reportHourlyExportStatus("SKIPPED_RESTORE_FAILED"); return; }
-    if (!persistCountState()) { reportHourlyExportStatus("SKIPPED_CHECKPOINT_FAILED"); return; } // Preserve exports when the checkpoint fails.
-    DateTime now = rtc.now();
-    char dateBuffer[13];
-    snprintf(dateBuffer, sizeof(dateBuffer), "%04d-%02d-%02d",
-             now.year(), now.month(), now.day());
-
-    int currentHour = now.hour(); // Get the current hour (0-23)
-
-    char topic[60];
-
-    // GAL 25-11-26.x: Even if SD is not available, we still publish the hourly MQTT value.
-    if (!sdAvailable) {
-        reportHourlyExportStatus("SD_UNAVAILABLE");
-        Serial.println("saveHourlyCounts skipped - SD not available (MQTT only)");
-
-        snprintf(topic, sizeof(topic),
-                 "%s%02d", MQTT_PUB_CARS_HOURLY, currentHour);
-        publishMQTT(topic, String(hourlyCount[currentHour]));
-
-        publishMQTT(MQTT_DEBUG_LOG,
-                    "saveHourlyCounts: SD not available; published MQTT only for current hour.");
-
-        return;
+void queuePassageExports(bool official) {
+    dailyExportPending=true;
+    if (official) {
+        showExportPending=true;
+        saveHourlyCounts(); // Capture this event's date and buckets in RAM.
     }
+}
 
-    // -------------------------------------------------
-    // Normalize folder + fileName5
-    // -------------------------------------------------
-    String folder = String(seasonFolder);
-    if (folder.endsWith("/")) folder.remove(folder.length() - 1);
-
-    String fname = String(fileName5);
-    if (!fname.startsWith("/")) fname = "/" + fname;
-
-    String fullPath = folder + fname;
-
-    // -------------------------------------------------
-    // READ EXISTING FILE
-    // -------------------------------------------------
-    if (!recoverHourlyExport(fullPath)) return;
-    File file = recordingOpen(fullPath, FILE_READ);
-    if (!file) {
-        reportHourlyExportStatus("READ_FAILED_KEEP_FILE");
-        publishMQTT(MQTT_DEBUG_LOG, "Hourly export read failed; existing file preserved");
-        return;
+void servicePassageExports() {
+    if (!sdAvailable || !countsReady()) return;
+    // Coalesce absolute totals, but keep a separate append record for every
+    // official entrance. Service at most one aggregate operation per call.
+    const unsigned long now=millis();
+    if (dailyExportPending && now-lastDailyAttempt>=1000UL) {
+        lastDailyAttempt=now;
+        saveDailyTotal();
+    } else if (showExportPending && now-lastShowAttempt>=1000UL) {
+        lastShowAttempt=now;
+        saveShowTotal();
+    } else {
+        serviceHourlyCsv();
     }
-    const auto& exportHours = productionActive() ? officialHourly : hourlyCount;
-    String updatedContent = "";
-    bool rowExists = false;
-
-    if (file) {
-        while (file.available()) {
-            String line = file.readStringUntil('\n');
-
-            if (line.startsWith(dateBuffer)) {
-                rowExists = true;
-                updatedContent += dateBuffer;
-
-                int lastCommaIndex = line.indexOf(",") + 1;
-
-                for (int i = 0; i < 24; i++) {
-                    int nextCommaIndex = line.indexOf(",", lastCommaIndex);
-                    String currentValue = (nextCommaIndex != -1)
-                        ? line.substring(lastCommaIndex, nextCommaIndex)
-                        : line.substring(lastCommaIndex);
-
-                    lastCommaIndex = (nextCommaIndex != -1)
-                        ? nextCommaIndex + 1
-                        : lastCommaIndex;
-
-                    updatedContent += "," + String(exportHours[i]);
-                }
-
-                updatedContent += "\n";
-
-                // Publish current hour via MQTT
-                snprintf(topic, sizeof(topic),
-                        "%s%02d", MQTT_PUB_CARS_HOURLY, currentHour);
-                publishMQTT(topic, String(hourlyCount[currentHour]));
-
-            } else {
-                updatedContent += line + "\n";
-            }
-        }
-        bool complete=file.position()==file.size();
-        file.close();
-        if (!complete) {
-            reportHourlyExportStatus("READ_FAILED_KEEP_FILE");
-            return;
-        }
-    }
-
-    // -------------------------------------------------
-    // NO ROW FOR TODAY → CREATE NEW ROW
-    // -------------------------------------------------
-    if (!rowExists) {
-        updatedContent += dateBuffer;
-        for (int i = 0; i < 24; i++) {
-            updatedContent += "," + String(exportHours[i]);
-        }
-        updatedContent += "\n";
-
-        snprintf(topic, sizeof(topic),
-                 "%s%02d", MQTT_PUB_CARS_HOURLY, currentHour);
-        publishMQTT(topic, String(hourlyCount[currentHour]));
-
-        char debugMessage[100];
-        snprintf(debugMessage, sizeof(debugMessage),
-                 "Hourly data saved for hour %02d.", currentHour);
-        publishMQTT(MQTT_DEBUG_LOG, debugMessage);
-    }
-
-    // -------------------------------------------------
-    // WRITE UPDATED FILE BACK
-    // -------------------------------------------------
-    writeHourlyExport(fullPath, updatedContent);
 }
 
 void saveDailyShowSummary() {

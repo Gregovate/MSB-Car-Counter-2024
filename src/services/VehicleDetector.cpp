@@ -1,9 +1,10 @@
 #include "traffic/Firmware.h"
+#include "traffic/LivePassage.h"
 #include "traffic/PassagePolicy.h"
 
 // Extracted from the production baseline; behavior fixes are separate changes.
 void countTheCar() {
-    serviceCountState(); // Captured event date owns rollover, even after a stall.
+    serviceCountState(false); // Apply rollover here. The loop owns periodic SD retries.
     serviceEventReset(); // Apply an armed logical reset before this event increments.
     // A season transition must finish before we change its durable baseline.
     if (productionBlocked() || (!productionActive() && productionDateMatches()))return;
@@ -27,6 +28,22 @@ void countTheCar() {
     // RTC snapshot
     DateTime now = countEventTime();
 
+    // Increase count for every car going through car counter regardless of time
+    totalDailyCars++;
+
+    // Increment hourly car count
+    int currentHour = now.hour();
+    hourlyCount[currentHour]++; // Live MQTT buckets include equipment checks at any hour.
+
+    // Increase Show Count only when show is open
+    if (recordPassage) recordOfficialVehicle();
+
+    // Reconcile the live OLED increment before checkpointing the dated totals.
+    // Replaying this record never writes either lamp or redraws the OLED.
+    settleLiveDisplay();
+
+    const bool flashSaved=commitCountJournal();
+
     // Build a fresh timestamp string (do NOT use now.toString here)
     char timeBuf[25];
     snprintf(timeBuf, sizeof(timeBuf),
@@ -37,28 +54,11 @@ void countTheCar() {
     // Serial log (no temp/humidity here either if you don't care)
     Serial.print(timeBuf);
     Serial.print(", EnterDailyTotal (before increment) = ");
-    Serial.println(totalDailyCars);
-
-    // Increase count for every car going through car counter regardless of time
-    totalDailyCars++;
-
-    // Increment hourly car count
-    int currentHour = now.hour();
-    hourlyCount[currentHour]++; // Live MQTT buckets include equipment checks at any hour.
+    Serial.println(totalDailyCars-1);
 
     // Construct the MQTT topic dynamically
     char topic[60];
     snprintf(topic, sizeof(topic), "%s%02d", MQTT_PUB_CARS_HOURLY, currentHour);
-
-    // Increase Show Count only when show is open
-    if (recordPassage) recordOfficialVehicle();
-
-    commitCountJournal(); // Only internal flash; no SD or network wait here.
-
-    // The camera's green indication means the count increment succeeded.
-    // Do this before synchronous SD/export work can delay visible feedback.
-    digitalWrite(redArchPin,LOW);digitalWrite(greenArchPin,HIGH);
-    updateDisplay(); // Show this accepted count before MQTT, SD, or the next queued car.
 
     // Publish the accepted RAM count immediately. SD durability is reported
     // separately; a publication does not claim checkpoint success.
@@ -66,11 +66,10 @@ void countTheCar() {
     publishMQTT(MQTT_PUB_SHOWTOTAL, String(totalShowCars), true);
     publishMQTT(topic, String(hourlyCount[currentHour]), true);
     publishMQTT(MQTT_PUB_TIME,timeBuf);
-    persistCountState(); // SD projection follows immediate current-state publication.
-    saveDailyTotal();
+    // A failed flash commit still needs an immediate independent recovery copy.
+    if (!flashSaved) persistCountState();
+    queuePassageExports(recordPassage);
     if (!recordPassage) return;
-    saveShowTotal();
-    saveHourlyCounts();
 
     Serial.print(F("TotalDailyCars after increment: "));
     Serial.println(totalDailyCars);
@@ -100,10 +99,6 @@ void countTheCar() {
         Serial.print(totalDailyCars);
         Serial.println(F(" Logged to SD Card."));
 
-        // Only car-related MQTT here; env is handled by 10-minute task
-        publishMQTT(MQTT_PUB_TIME, timeBuf);
-        publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars));
-        start_MqttMillis = millis();
 
     } else {
         Serial.print(F("SD Card: Cannot open the file: "));
@@ -118,14 +113,14 @@ uint32_t passageSequence=0;
 int passageCountBefore=0;
 String passageStartedLocal;
 bool passageAlarmReported=false;
-bool passageRedShown=false;
+
 uint32_t failedPassageSaves=0;
 
 // Use the time of the captured edge even when the foreground drains it later.
 String passageTimestamp() {
     if (!countEventClockValid()) return "clock-unavailable";
     const DateTime t = countEventTime();
-    char stamp[24];
+    char stamp[32]; // Includes the terminator for the RTC accessor ranges.
     snprintf(stamp, sizeof(stamp), "%04d-%02d-%02d %02d:%02d:%02d",
              t.year(), t.month(), t.day(), t.hour(), t.minute(), t.second());
     return String(stamp);
@@ -225,41 +220,39 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     const bool changedB=rawB!=stableSecondBeamState;
     stableFirstBeamState=rawA;stableSecondBeamState=rawB;
     firstBeamState=stableFirstBeamState;secondBeamState=stableSecondBeamState;
-    passage.update(firstBeamState,secondBeamState,now,minActivationDuration,waitDuration);
+    if(!livePassagesEnabled()) passage.update(firstBeamState,secondBeamState,now,minActivationDuration,waitDuration);
     if(passage.started) {
         clearBeforePassage=now-bothClearAt;
         ++passageSequence;passageCountBefore=totalDailyCars;
-        if (!passage.resumedApproach) passageStartedLocal=passageTimestamp();
-        passageAlarmReported=false;passageRedShown=false;
+        if (!passage.resumedApproach) passageStartedLocal=passageDebug ? passageTimestamp() : String("");
+        passageAlarmReported=false;
         firstBeamTripTime=passage.start;
     }
-    // Restore the camera-visible qualification indication, before storage/network work.
-    if(passage.qualified && !passageRedShown && !passage.finished) {
-        passageRedShown=true;stopIdleArchPattern();
-        digitalWrite(greenArchPin,LOW);digitalWrite(redArchPin,HIGH);
-    }
     // Alarm reports a blocked passage but never resets it or counts it twice.
-    if(passage.active && now-passage.start>=carCounterTimeout && !passageAlarmReported) {
+    if(passage.active && !passage.completed && now-passage.start>=carCounterTimeout && !passageAlarmReported) {
         passageAlarmReported=true;carStuckAlarmActive=true;
         publishMQTT(MQTT_PUB_ALARM,"ALARM_ENTER_STUCK",true);
         reportPassage("BLOCKED",totalDailyCars);
     }
     if(passage.finished) {
-        if(carStuckAlarmActive) {carStuckAlarmActive=false;publishMQTT(MQTT_PUB_ALARM,"CLEAR",true);}
+        // Release the physical indication and redraw the count before alarm telemetry.
+        const bool clearAlarm=carStuckAlarmActive;
+        carStuckAlarmActive=false;
         if(passage.accepted) {
             abFollow_ms=passage.followMs;timeToPassMS=now-passage.start;
             timeBetweenCars_ms=now-lastCarDetectedMillis;
             lastCarDetectedMillis=now;
             // Show count acceptance immediately; synchronous SD verification follows.
-            noCarTimer=now;stopIdleArchPattern();
+            noCarTimer=now;
             setTrafficVehicleEvent(now,timeToPassMS,abFollow_ms,passage.bMs,timeBetweenCars_ms,clearBeforePassage);
-            countTheCar(); // Green is set only after its dated count increment.
+            countTheCar();
             publishMQTT(MQTT_PUB_BEAM_AB_MS,String(abFollow_ms));
             publishMQTT(MQTT_PUB_BEAM_B_BROKEN_MS,String(passage.bMs));
             publishMQTT(MQTT_PUB_TTP,String(timeToPassMS));
             publishMQTT(MQTT_PUB_BETWEENCARS_MS,String(timeBetweenCars_ms),true);
             if (totalDailyCars!=passageCountBefore) publishMQTT(MQTT_COUNTER_LOG,"Car Counted Successfully!!");
         }
+        if(clearAlarm) publishMQTT(MQTT_PUB_ALARM,"CLEAR",true);
     }
     // Apply the local red/green and OLED transition before publishing raw
     // beam status: a broker write on this edge can block the foreground.
@@ -270,11 +263,27 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     currentCarDetectState=passage.active ? (firstBeamState && secondBeamState ? BOTH_BEAMS_HIGH:FIRST_BEAM_HIGH):WAITING_FOR_CAR;
 }
 
-// Only qualified forward traffic can interrupt the idle arch sequence.
+// A forward approach owns the arches from A until the passage ends.
 // Keep the accepted indication while a qualified vehicle is still on a beam.
 bool vehicleArchFeedbackActive() {
-    return passage.active && passage.qualified;
+    return passage.active && (passage.qualified || strcmp(passage.reason,"PENDING")==0);
 }
 
-void detectCar(){serviceBeamCapture(debounceDelay,processBeamSample);}
+void consumeLiveSample(uint32_t now,bool a,bool b,const traffic::PassagePolicy& decision) {
+    passage=decision;
+    processBeamSample(now,a,b);
+}
+void beginLiveDetection(){startLivePassages(passage);}
+void detectCar(){
+    if(livePassagesEnabled()) drainLivePassages();
+    else serviceBeamCapture(debounceDelay,processBeamSample);
+}
 void resetBeamDetectorAfterLoss(){passage=traffic::PassagePolicy{};}
+
+// Give a moving car priority until B clears. A stopped vehicle must still
+// allow the clock, broker and storage to run, so cap each priority interval.
+bool passageNeedsPromptService() {
+    // The live task already has priority. Keep servicing dated totals/SD/MQTT
+    // during real traffic; foreground polling priority is only for startup.
+    return !livePassagesEnabled() && passage.active && !passage.completed && millis()-passage.start < 3000UL;
+}

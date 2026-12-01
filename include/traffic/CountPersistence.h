@@ -4,7 +4,7 @@ bool countsReady();
 void recordPendingVehicle();
 bool restoreCountState();
 bool persistCountState();
-void serviceCountState();
+void serviceCountState(bool allowPeriodicCheckpoint=true);
 bool resetCountsForShow();
 bool countTopicPublishable(const char* topic);
 void noteFreshCountFolder();
