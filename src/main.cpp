@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.11.30.7 — Live passage GPIO and OLED feedback independent of archival processing.
  * 26.11.30.6 — Clock the idle arch pattern independently of foreground storage and MQTT.
  * 26.11.30.5 — Service beams during heartbeat and release a stopped car before alarm telemetry.
  * 26.11.30.4 — Size the passage debug timestamp buffer for the RTC fields.
@@ -169,7 +170,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.11.30.6";
+const char FWVersion[] = "26.11.30.7";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"
@@ -346,6 +347,7 @@ void setup() {
 }
 
 void loop() {
+    beginLiveDetection();
     detectCar(); // Beam sampling precedes all foreground maintenance.
     if (passageNeedsPromptService()) {
         serviceIdleArchPattern(); // Keep the normal pattern for unqualified traffic.

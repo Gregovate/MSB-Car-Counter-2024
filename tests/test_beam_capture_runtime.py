@@ -22,6 +22,9 @@ using portMUX_TYPE=int;
 #define portEXIT_CRITICAL_ISR(p) ((void)(p))
 #define portENTER_CRITICAL(p) ((void)(p))
 #define portEXIT_CRITICAL(p) ((void)(p))
+bool livePassageStartFailed(){return false;}
+bool livePassagesEnabled(){return false;}
+void resetLivePassageAfterLoss(){}
 int isrFlags=0;
 int gpio_install_isr_service(int flags){isrFlags=flags;return 0;}
 int gpio_set_intr_type(int,int){return 0;}

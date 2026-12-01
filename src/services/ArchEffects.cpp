@@ -1,4 +1,5 @@
 #include "traffic/Firmware.h"
+#include "traffic/LivePassage.h"
 #include <Ticker.h>
 
 namespace {
@@ -99,6 +100,7 @@ void serviceIdleArchPattern() {
         });
         started = true;
     }
+    if(livePassagesEnabled()) return; // Live beam task owns idle arbitration.
     if (vehicleArchFeedbackActive()) {
         noCarTimer = millis();
         stopIdleArchPattern();
@@ -107,5 +109,14 @@ void serviceIdleArchPattern() {
     portENTER_CRITICAL(&archMux);
     lastPassage = noCarTimer;
     idleEnabled = true;
+    portEXIT_CRITICAL(&archMux);
+}
+
+void setLiveIdleOwnership(bool occupied) {
+    portENTER_CRITICAL(&archMux);
+    if(occupied || !idleEnabled) {
+        lastPassage=millis();patternModeMillis=lastPassage;currentPatternState=INITIAL_OFF;
+    }
+    idleEnabled=!occupied;
     portEXIT_CRITICAL(&archMux);
 }

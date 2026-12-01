@@ -1,7 +1,7 @@
 {
   "tests/count_stubs/traffic/Firmware.h": "26ac4b0f43b685188688cf55b3b58c3c293ccb58a90033214cfdc47dbb76e947",
   "include/traffic/OperatingPolicy.h": "93fed668dae7b14191837e36770d58dea51b198b43ae7ce6554ab18801d0e6b5",
-  "src/services/OperatingSettings.cpp": "48c1e9f4358f8adf7d7539f7b2ef90824729ce3e7963e68f38c05c8dd456e682",
+  "src/services/OperatingSettings.cpp": "68836456c970c5f5a14918ebd7e98d229aa794bb569e83d8402d18f1b22171ae",
   "tests/operating_release_test.cpp": "bfe9469e6cdc390de1cc28da3aecbc1717d195c75a97e8971e1961035119cac0",
   "include/traffic/JournalInspection.h": "d67ce65a83f8f0092f28c5991407021a082081559e898dde21554ab0fcc7be15",
   "src/services/JournalInspection.cpp": "53ea30f446d0a9b81de5745f0225645362ae0111d1680fc291c62283c7cf8acd",
@@ -23,10 +23,15 @@
   "include/traffic/FileManagerPage.h": "d08bd2574b4b7c93c51cd58ea4c30935c7e6fc81149c8d739e8043542ef375e5",
   "data/index.html": "fe5c1198e0986fdc6389394e35af710e3ed088354644b78cf0706e954bb7a2f1",
   "tests/test_file_manager.py": "e63c2917b597fadc8dbf14ae2063538f36ae49cfd5137203ceb288502012f43f",
-  "tests/test_count_recovery.py": "d28b76e0ef649f43660d8b8f9b01ea7bc9a63427c0a29585de89bcde10d4817a",
+  "tests/test_count_recovery.py": "54d766f9e048b06ce5c70b6a7ab61e41371fb4d50aeb59eca388a4fabfdc04aa",
   "src/services/CountPersistence.cpp": "4af5765d58dcff3aac4bf782c850fce4fc33d67622b0aea8176fe30e91fd8c0c",
   "include/traffic/CountPersistence.h": "3de0d51961898ccaa771bfb9d021aa3bf29f3563d641d9530dbfc05252943ad6",
   "include/traffic/BeamTimeline.h": "396d78f4e55eecba20ff940852521a0e2bf9a76504cd9e211d3be767fa95d826",
   "src/services/MqttTransport.cpp": "88bfd15dd823e90e4894274fc578bcda5f0ecc31f5bd2834b4f7c1504abbc87c",
-  "tests/test_hourly_contract.py": "d6bcba26f3a6e02f00e5f94aaebacd363b233f3c72acbb9a4d96e9ecfff6c57e"
+  "tests/test_hourly_contract.py": "d6bcba26f3a6e02f00e5f94aaebacd363b233f3c72acbb9a4d96e9ecfff6c57e",
+  "src/services/BeamCapture.cpp": "fd5cdce9d411a1153828b12cff05e689cfbe2163086510c859a0e15987072d69",
+  "tests/test_beam_capture_runtime.py": "19a7134c95bac0cecc0748074511290c41a0f5d9611d694407cedba0302dccfb",
+  "tests/test_sd_display.py": "3978dd8c6e00152aa1f293d9f7d5eb267ffb7d21eeb4644ffd3d3427e1bd4b21",
+  "src/services/LivePassage.cpp": "3ada74d1daf254ddc4302c48f6eeded3e1570cf97e4530dbbe26d51be7e718b7",
+  "include/traffic/LivePassage.h": "bd4d62fb53d645eed9bbdff0b439fd68a5383784e3882d3fc7537be5bd170ffd"
 }

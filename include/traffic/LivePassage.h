@@ -1,0 +1,22 @@
+#pragma once
+#include "PassagePolicy.h"
+
+// The live task owns physical feedback. The Arduino loop consumes immutable
+// decisions, in order, for dated accounting, MQTT, alarms and SD.
+bool livePassagesEnabled();
+bool livePassageStartFailed();
+unsigned long liveCountWindowMs();
+void startLivePassages(const traffic::PassagePolicy& current);
+void drainLivePassages();
+void resetLivePassageAfterLoss();
+void consumeLiveSample(uint32_t now,bool a,bool b,const traffic::PassagePolicy& decision);
+void syncLiveDetectorSettings(unsigned waitMs,unsigned alarmMs);
+void settleLiveDisplay();
+int liveDisplayCount(int saved);
+void setLiveIdleOwnership(bool occupied);
+void lockCounterDisplay();
+void unlockCounterDisplay();
+struct CounterDisplayLock {
+    CounterDisplayLock(){lockCounterDisplay();}
+    ~CounterDisplayLock(){unlockCounterDisplay();}
+};

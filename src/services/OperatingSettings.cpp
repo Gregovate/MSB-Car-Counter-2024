@@ -178,6 +178,23 @@ bool handleOperatingCommand(const char* topic,const char* message) {
     publishOperatingSettings();return true;
 }
 
+// Foreground clock snapshot for the live display. A passage at a date or
+// armed reset boundary waits for its dated count before showing a new number.
+unsigned long liveCountWindowMs() {
+    if(!countEventCanApply() || productionBlocked() ||
+       (!productionActive() && productionDateMatches())) return 0;
+    DateTime now=countEventTime();
+    int seconds=now.hour()*3600+now.minute()*60+now.second();
+    int until=86400-seconds;
+    int date=now.year()*10000+now.month()*100+now.day();
+    if(date==resetArmedDate && !flagDailyShowStartReset && date<=settings.endDate &&
+       date!=settings.downDate && recordingShowSeasonActive()) {
+        int toReset=(settings.start+settings.resetOffset)*60-seconds;
+        if(toReset<until)until=toReset;
+    }
+    return until>1 ? static_cast<unsigned long>(until-1)*1000UL : 0;
+}
+
 void serviceEventReset() {
     if(!countsReady() || !recordingShowSeasonActive())return;
     DateTime now=countEventTime();int date=now.year()*10000+now.month()*100+now.day();

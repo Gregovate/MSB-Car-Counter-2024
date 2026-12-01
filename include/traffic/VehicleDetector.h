@@ -4,6 +4,7 @@
 // Service interface; definitions are compiled once in src/services.
 void countTheCar();
 void detectCar();
+void beginLiveDetection();
 
 void publishPassageDebugState();
 void resetPassageDebugConnection();

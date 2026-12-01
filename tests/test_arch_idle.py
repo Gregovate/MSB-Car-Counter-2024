@@ -7,6 +7,7 @@ class IdleArches(unittest.TestCase):
             p=Path(tmp);(p/'traffic').mkdir()
             (p/'traffic/Firmware.h').write_text('''#pragma once
 #include <cassert>
+bool livePassagesEnabled(){return false;}
 #define HIGH 1
 #define LOW 0
 unsigned long ticks=0,noCarTimer=0,patternModeMillis=0;
@@ -45,7 +46,7 @@ int main(){
 
 }
 ''')
-            subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I'+str(p),'-I'+str(ROOT/'tests/arch_stubs'),str(p/'test.cpp'),'-o',str(p/'test')],check=True)
+            subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I'+str(p),'-I'+str(ROOT/'include'),'-I'+str(ROOT/'tests/arch_stubs'),str(p/'test.cpp'),'-o',str(p/'test')],check=True)
             subprocess.run([str(p/'test')],check=True)
     def test_loop_prioritizes_detection_without_show_gate(self):
         s=(ROOT/'src/main.cpp').read_text()

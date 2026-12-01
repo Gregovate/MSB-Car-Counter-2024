@@ -1,4 +1,5 @@
 #include "traffic/Firmware.h"
+#include "traffic/LivePassage.h"
 #include "traffic/JournalProvisioning.h"
 #include "secrets.h"
 
@@ -82,11 +83,14 @@ void MQTTreconnect() {
         Serial.printf("Connected to MQTT server: %s\n", mqtt_Server);
 
         // Display connection status
-        display.setTextSize(1);
-        display.setTextColor(WHITE);
-        display.setCursor(0,line5);
-        display.println("MQTT Connect");
-        display.display();
+        {
+            CounterDisplayLock frame;
+            display.setTextSize(1);
+            display.setTextColor(WHITE);
+            display.setCursor(0,line5);
+            display.println("MQTT Connect");
+            display.display();
+        }
 
         Serial.println("connected!");
         Serial.println("Waiting for Car");
@@ -157,11 +161,14 @@ void MQTTreconnect() {
         Serial.printf("Failed to connect to MQTT server: %s (rc=%d)\n",
                       mqtt_Server, mqtt_client.state());
 
-        display.setTextSize(1);
-        display.setTextColor(WHITE);
-        display.setCursor(0, line6);
-        display.println("MQTT Error");
-        display.display();
+        {
+            CounterDisplayLock frame;
+            display.setTextSize(1);
+            display.setTextColor(WHITE);
+            display.setCursor(0, line6);
+            display.println("MQTT Error");
+            display.display();
+        }
     }
 }
 

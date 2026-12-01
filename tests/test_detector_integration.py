@@ -6,7 +6,7 @@ class DetectorIntegration(unittest.TestCase):
         # Compile the actual detection, debounce, debug and arch services. Count
         # persistence is covered by the existing real count-service suite.
         source=(ROOT/'src/services/VehicleDetector.cpp').read_text()
-        source=re.sub(r'void countTheCar\(\) \{.*?^\}', 'void countTheCar(){++totalDailyCars;noCarTimer=millis();digitalWrite(redArchPin,LOW);digitalWrite(greenArchPin,HIGH);}',source,count=1,flags=re.S|re.M)
+        source=re.sub(r'void countTheCar\(\) \{.*?^\}', 'void countTheCar(){++totalDailyCars;noCarTimer=millis();}',source,count=1,flags=re.S|re.M)
         header=r'''#pragma once
 #include <string>
 #include <cstring>
@@ -15,6 +15,11 @@ class DetectorIntegration(unittest.TestCase):
 #include <vector>
 #include <cassert>
 #include <iostream>
+#include "traffic/PassagePolicy.h"
+bool livePassagesEnabled(){return false;}
+void startLivePassages(const traffic::PassagePolicy&){}
+void drainLivePassages(){}
+void clearCountEventTime(){}
 #define LOW 0
 #define HIGH 1
 struct String:std::string {
@@ -100,13 +105,13 @@ int main(){
  assert(last.find("\"before\":26,\"after\":26")!=std::string::npos);
  // Short A-first walk shows approach green but cannot qualify or count.
  sample(1,0,20000);sample(1,1,20200);sample(0,1,20400);sample(0,0,20499);
- assert(totalDailyCars==26 && writes==2 && pins[greenArchPin]==HIGH && pins[redArchPin]==LOW);
- forward(26000);assert(totalDailyCars==27 && noCarTimer>26000 && writes==8);
+ assert(totalDailyCars==26 && writes==0);
+ forward(26000);assert(totalDailyCars==27 && noCarTimer>26000 && writes==0);
  forward(32000);assert(totalDailyCars==28); // six seconds apart
  // Count at B-clear even while A is held; never repeat until both clear.
  sample(1,0,36000);sample(1,1,36200);sample(1,1,36800);
- assert(pins[redArchPin]==HIGH && pins[greenArchPin]==LOW);
- sample(1,0,37200);assert(totalDailyCars==29 && pins[redArchPin]==LOW && pins[greenArchPin]==HIGH);
+ assert(passage.qualified);
+ sample(1,0,37200);assert(totalDailyCars==29);
  sample(1,0,37500);assert(totalDailyCars==29);sample(0,0,38000);
  // Both held through stuck timeout: alarm is diagnostic, not a discard/reset.
  sample(1,0,40000);sample(1,1,40200);sample(1,1,102000);
@@ -136,7 +141,7 @@ int main(){
  int unchanged=totalDailyCars;
  sample(0,0,2300000);serviceIdleArchPattern(); // begin cycling
  sample(1,0,2301000);auto n=writes;serviceIdleArchPattern();
- assert(writes==n && pins[redArchPin]==LOW && pins[greenArchPin]==HIGH);sample(0,0,2301300);
+ assert(writes==n);sample(0,0,2301300);
  auto idleTimer=noCarTimer;
  sample(0,1,2302000);serviceIdleArchPattern();
  sample(1,1,2302300);sample(1,1,2303200);n=writes;serviceIdleArchPattern();
@@ -149,10 +154,10 @@ int main(){
  totalDailyCars=922;
  beam(0,0,0);beam(1,1,0);beam(462,0,0);beam(463,0,1);
  beam(1151,1,1);
- assert(passage.qualified && passage.followMs==462 && pins[redArchPin]==HIGH);
+ assert(passage.qualified && passage.followMs==462);
  assert(totalDailyCars==922);
  beam(1311,1,0); // First qualified B clear, with A still blocked.
- assert(totalDailyCars==923 && pins[greenArchPin]==HIGH && pins[redArchPin]==LOW);
+ assert(totalDailyCars==923);
  beam(1667,1,1);beam(2167,1,1);beam(2936,0,1);beam(3096,0,0);
  assert(totalDailyCars==923); // Rebreak belongs to the same car.
  // Two forward cars separated by a single clear millisecond.
@@ -189,18 +194,18 @@ int main(){
  front.edge(physical+300,true,true,50,processBeamSample);
  int atApproach=totalDailyCars;
  front.edge(physical+800,false,false,50,processBeamSample);
- assert(pins[redArchPin]==HIGH && pins[greenArchPin]==LOW && totalDailyCars==atApproach);
+ assert(passage.qualified && totalDailyCars==atApproach);
  front.finish(physical+851,50,processBeamSample);
- assert(pins[greenArchPin]==HIGH && totalDailyCars==atApproach+1);
+ assert(totalDailyCars==atApproach+1);
  // First sample after the qualification deadline can itself be B-clear.
- // The qualified passage must issue red before acceptance issues green.
+ // Historical notifications must never write the live arch pins.
  unsigned late=4000000;
  processBeamSample(late,false,false);
  processBeamSample(late+1,true,false);
  processBeamSample(late+150,true,true);
  auto beforeClear=writes;
  processBeamSample(late+800,false,false);
- assert(writes==beforeClear+4 && pins[redArchPin]==LOW && pins[greenArchPin]==HIGH);
+ assert(writes==beforeClear);
  // A has cleared. A stopped car holds red until the eventual B release.
  handlePassageDebugCommand("msb/traffic/CarCounter/Config/passageDebug","OFF");
  const int stoppedBaseline=totalDailyCars;
@@ -208,21 +213,21 @@ int main(){
  sample(0,1,5059900);assert(!carStuckAlarmActive);
  sample(0,1,5060100);assert(carStuckAlarmActive);
  sample(0,1,8600000);serviceIdleArchPattern();
- assert(carStuckAlarmActive && pins[redArchPin]==HIGH && pins[greenArchPin]==LOW && totalDailyCars==stoppedBaseline);
+ assert(carStuckAlarmActive && totalDailyCars==stoppedBaseline);
  sample(0,0,8600200);sample(0,0,8600900);
- assert(!carStuckAlarmActive && pins[greenArchPin]==HIGH && pins[redArchPin]==LOW && totalDailyCars==stoppedBaseline+1);
+ assert(!carStuckAlarmActive && totalDailyCars==stoppedBaseline+1);
  // December timer starts at A. B before the deadline waits the remainder;
  // B after the deadline turns red on its first stable sample.
  waitDuration=950;
  const int decemberBaseline=totalDailyCars;
  processBeamSample(9000000,true,false);
  processBeamSample(9000600,true,true);
- processBeamSample(9000949,true,true);assert(pins[redArchPin]==LOW);
- processBeamSample(9000950,true,true);assert(pins[redArchPin]==HIGH);
+ processBeamSample(9000949,true,true);assert(!passage.qualified);
+ processBeamSample(9000950,true,true);assert(passage.qualified);
  processBeamSample(9001100,false,true);assert(totalDailyCars==decemberBaseline);
  processBeamSample(9001200,false,false);assert(totalDailyCars==decemberBaseline+1);
  processBeamSample(9010000,true,false);
- processBeamSample(9011000,true,true);assert(pins[redArchPin]==HIGH);
+ processBeamSample(9011000,true,true);assert(passage.qualified);
  processBeamSample(9011100,false,true);
  processBeamSample(9011200,false,false);assert(totalDailyCars==decemberBaseline+2);
  std::cout<<"PASS: actual debounce/direction/count callback, reverse pair, walkers, six-second cars, stopped car, debug ON/OFF/reconnect and arch ownership\n";

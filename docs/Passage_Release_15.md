@@ -226,3 +226,33 @@ first stable A break, with the MQTT wait override disabled. A vehicle already
 past that deadline qualified on the first stable B break. The current firmware
 accepts the operator's configured wait. A clears independently, and a
 qualified B-clear counts once, restores green and redraws the OLED.
+
+## Car firmware 26.11.30.7
+
+The second November 30 entrance recording (68.6 seconds, dashboard count
+117 through 122) shows inconsistent red indications. One passage reports
+229 ms A-to-B and 1626 ms total. The dashboard and camera use independent
+delivery paths; their displayed transitions cannot measure GPIO latency.
+
+A dedicated ESP32 task services the existing interrupt capture and debounce
+every scheduler tick and advances the existing A-first passage policy. One
+task makes the decision. Red follows live qualification and remains on after
+A clears. A counted B-clear selects green and renders the incremented OLED
+Cars line in the same update. Only the current lamp state is applied if
+multiple historical edges were waiting. Idle steps yield the pins to a
+forward passage. The configured A timer, debounce and alarm are unchanged.
+
+A FIFO of 128 state notifications carries decided events to dated accounting,
+the flash journal, occupancy publications and SD. The foreground cannot
+replay the lamps. The displayed daily count includes accepted entrances
+awaiting settlement. Settlement replaces each pending increment with the
+dated total. During clock recovery or a reset boundary, display confirmation
+waits for the dated count. A sudden reboot before journal commit can lose
+pending RAM events. If the foreground stalls long enough to fill the FIFO,
+the live task waits for space; the ISR continues capturing within its ring.
+LIVE_TASK_START_FAILED indicates the task/queue could not be allocated.
+
+The host test uses the 229/1626 ms passage and a second vehicle stopped on B.
+With accounting paused it checks red through A-clear, then green and one OLED
+increment at each B-clear. Draining both records produces no GPIO writes or
+second display increment. Physical ESP32/OLED latency requires field verification.

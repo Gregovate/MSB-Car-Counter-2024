@@ -1,4 +1,5 @@
 #include "traffic/Firmware.h"
+#include "traffic/LivePassage.h"
 #include "traffic/DatedOccupancy.h"
 
 // Extracted from the production baseline; behavior fixes are separate changes.
@@ -120,4 +121,5 @@ void callback(char* topic, byte* payload, unsigned int length) {
 
 void applyOperatingDetector(int alarmMs,int detectMs) {
     carCounterTimeout=alarmMs;waitDuration=detectMs;
+    syncLiveDetectorSettings(detectMs,alarmMs);
 }

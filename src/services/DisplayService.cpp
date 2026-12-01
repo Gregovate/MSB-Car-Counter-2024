@@ -1,7 +1,9 @@
 #include "traffic/Firmware.h"
+#include "traffic/LivePassage.h"
 
 // Extracted from the production baseline; behavior fixes are separate changes.
 void updateDisplay() {
+    CounterDisplayLock frame;
     if (!countsReady()) {
         display.clearDisplay();
         display.setTextColor(WHITE);
@@ -39,7 +41,7 @@ void updateDisplay() {
     // Line 4: Total Daily Cars
     display.setTextSize(2);
     display.setCursor(0, 40);
-    display.printf("Cars: %d", totalDailyCars);
+    display.printf("Cars: %d", liveDisplayCount(totalDailyCars));
 
     // A normal redraw must never erase a live storage warning.
     if (!sdAvailable) {

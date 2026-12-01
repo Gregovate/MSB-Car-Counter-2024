@@ -15,21 +15,23 @@ class CountRecovery(unittest.TestCase):
         body=re.search(r"void countTheCar\(\) \{.*?^\}", source, re.S|re.M).group(0)
         harness='#define main recovery_scenarios\n#include "'+str(ROOT/"tests/count_recovery_test.cpp")+'"\n#undef main\n'+re.search(r'void recordOfficialVehicle\(\) \{.*?^\}',(ROOT/'src/services/ShowSummary.cpp').read_text(),re.S|re.M).group(0)+r'''
 #include "traffic/PassagePolicy.h"
-std::vector<int> displayedCounts;
+std::vector<int> settledCounts;
 int greenAtLastFrame=0;
 int beforeCommitFrames=0;
-bool commitAfterDisplay(){
-    assert(displayedCounts.size()>size_t(beforeCommitFrames));
-    beforeCommitFrames=displayedCounts.size();
+bool commitAfterSettlement(){
+    assert(settledCounts.size()>size_t(beforeCommitFrames));
+    beforeCommitFrames=settledCounts.size();
     return commitCountJournal();
 }
+bool livePassagesEnabled(){return false;}
+
 void queuePassageExports(bool){}
-void updateDisplay(){
-    assert(greenWrites==greenAtLastFrame+1);
+void settleLiveDisplay(){
+    assert(greenWrites==greenAtLastFrame);
     greenAtLastFrame=greenWrites;
-    displayedCounts.push_back(totalDailyCars);
+    settledCounts.push_back(totalDailyCars);
 }
-'''+body.replace('=commitCountJournal();','=commitAfterDisplay();')+\
+'''+body.replace('=commitCountJournal();','=commitAfterSettlement();')+\
             r"""
 int main() {
     legacy();
@@ -73,7 +75,7 @@ int main() {
     assert(hourlyCount[10]==hourly+1 && officialDailyPassages()==official);
     assert(vehicleActivations==events);
 #ifdef HIGH
-    assert(greenWrites==greenBefore+1);
+    assert(greenWrites==greenBefore);
 #endif
     reboot();
     assert(restoreCountState() && totalDailyCars==daily+1);
@@ -90,7 +92,7 @@ int main() {
     assert(vehicleActivations==events+1);
     // Drain two close debounced passages with no main-loop redraw between.
     traffic::PassagePolicy detector;
-    displayedCounts.clear();beforeCommitFrames=0;
+    settledCounts.clear();beforeCommitFrames=0;
     auto beam=[&](unsigned t,bool a,bool b){
         detector.update(a,b,t,100,500);
         if(detector.finished && detector.accepted) countTheCar();
@@ -99,13 +101,13 @@ int main() {
     // First car: 471 ms on A, 50 ms clear, B then a 55 ms overlap.
     // B clears while A is still blocked. Render that count immediately.
     beam(1,1,0);beam(472,0,0);beam(522,0,1);beam(532,1,1);
-    assert(detector.qualified && displayedCounts.empty());
+    assert(detector.qualified && settledCounts.empty());
     beam(587,1,0);
-    assert((displayedCounts==std::vector<int>{3}));
+    assert((settledCounts==std::vector<int>{3}));
     beam(620,0,0);
     // Second car arrives 100 ms later. Only 55 ms on B, ordinary A lead.
     beam(720,1,0);beam(1320,1,1);beam(1375,0,0);
-    assert((displayedCounts==std::vector<int>{3,4}));
+    assert((settledCounts==std::vector<int>{3,4}));
 
 }
 """

@@ -1,4 +1,5 @@
 #include "traffic/Firmware.h"
+#include "traffic/LivePassage.h"
 #include "traffic/PassagePolicy.h"
 
 // Extracted from the production baseline; behavior fixes are separate changes.
@@ -37,13 +38,10 @@ void countTheCar() {
     // Increase Show Count only when show is open
     if (recordPassage) recordOfficialVehicle();
 
-    // The camera's green indication means the count increment succeeded.
-    // Do this before synchronous SD/export work can delay visible feedback.
-    digitalWrite(redArchPin,LOW);digitalWrite(greenArchPin,HIGH);
-    updateDisplay(); // Show this accepted count before MQTT, SD, or the next queued car.
+    // Reconcile the live OLED increment before checkpointing the dated totals.
+    // Replaying this record never writes either lamp or redraws the OLED.
+    settleLiveDisplay();
 
-    // Checkpoint immediately after the visible RAM count. The camera and OLED
-    // should never wait for flash program/readback or serial output.
     const bool flashSaved=commitCountJournal();
 
     // Build a fresh timestamp string (do NOT use now.toString here)
@@ -115,7 +113,7 @@ uint32_t passageSequence=0;
 int passageCountBefore=0;
 String passageStartedLocal;
 bool passageAlarmReported=false;
-bool passageRedShown=false;
+
 uint32_t failedPassageSaves=0;
 
 // Use the time of the captured edge even when the foreground drains it later.
@@ -222,25 +220,13 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     const bool changedB=rawB!=stableSecondBeamState;
     stableFirstBeamState=rawA;stableSecondBeamState=rawB;
     firstBeamState=stableFirstBeamState;secondBeamState=stableSecondBeamState;
-    passage.update(firstBeamState,secondBeamState,now,minActivationDuration,waitDuration);
+    if(!livePassagesEnabled()) passage.update(firstBeamState,secondBeamState,now,minActivationDuration,waitDuration);
     if(passage.started) {
         clearBeforePassage=now-bothClearAt;
         ++passageSequence;passageCountBefore=totalDailyCars;
-        // A forward approach immediately owns the arches, including when the
-        // idle pattern happened to have red lit at the first beam.
-        if (rawA && !rawB) {
-            stopIdleArchPattern();
-            digitalWrite(redArchPin,LOW);
-            digitalWrite(greenArchPin,HIGH);
-        }
         if (!passage.resumedApproach) passageStartedLocal=passageDebug ? passageTimestamp() : String("");
-        passageAlarmReported=false;passageRedShown=false;
+        passageAlarmReported=false;
         firstBeamTripTime=passage.start;
-    }
-    // Restore the camera-visible qualification indication, before storage/network work.
-    if(passage.qualified && !passageRedShown) {
-        passageRedShown=true;stopIdleArchPattern();
-        digitalWrite(greenArchPin,LOW);digitalWrite(redArchPin,HIGH);
     }
     // Alarm reports a blocked passage but never resets it or counts it twice.
     if(passage.active && !passage.completed && now-passage.start>=carCounterTimeout && !passageAlarmReported) {
@@ -257,9 +243,9 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
             timeBetweenCars_ms=now-lastCarDetectedMillis;
             lastCarDetectedMillis=now;
             // Show count acceptance immediately; synchronous SD verification follows.
-            noCarTimer=now;stopIdleArchPattern();
+            noCarTimer=now;
             setTrafficVehicleEvent(now,timeToPassMS,abFollow_ms,passage.bMs,timeBetweenCars_ms,clearBeforePassage);
-            countTheCar(); // Green is set only after its dated count increment.
+            countTheCar();
             publishMQTT(MQTT_PUB_BEAM_AB_MS,String(abFollow_ms));
             publishMQTT(MQTT_PUB_BEAM_B_BROKEN_MS,String(passage.bMs));
             publishMQTT(MQTT_PUB_TTP,String(timeToPassMS));
@@ -283,11 +269,21 @@ bool vehicleArchFeedbackActive() {
     return passage.active && (passage.qualified || strcmp(passage.reason,"PENDING")==0);
 }
 
-void detectCar(){serviceBeamCapture(debounceDelay,processBeamSample);}
+void consumeLiveSample(uint32_t now,bool a,bool b,const traffic::PassagePolicy& decision) {
+    passage=decision;
+    processBeamSample(now,a,b);
+}
+void beginLiveDetection(){startLivePassages(passage);}
+void detectCar(){
+    if(livePassagesEnabled()) drainLivePassages();
+    else serviceBeamCapture(debounceDelay,processBeamSample);
+}
 void resetBeamDetectorAfterLoss(){passage=traffic::PassagePolicy{};}
 
 // Give a moving car priority until B clears. A stopped vehicle must still
 // allow the clock, broker and storage to run, so cap each priority interval.
 bool passageNeedsPromptService() {
-    return passage.active && !passage.completed && millis()-passage.start < 3000UL;
+    // The live task already has priority. Keep servicing dated totals/SD/MQTT
+    // during real traffic; foreground polling priority is only for startup.
+    return !livePassagesEnabled() && passage.active && !passage.completed && millis()-passage.start < 3000UL;
 }
