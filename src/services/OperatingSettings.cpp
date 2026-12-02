@@ -1,3 +1,4 @@
+#include <limits.h>
 #include "traffic/Firmware.h"
 #include <Preferences.h>
 
@@ -119,7 +120,8 @@ bool handleOperatingCommand(const char* topic,const char* message) {
             if (c<'0' || c>'9' || corrected>(2147483647UL-(c-'0'))/10) return true;
             corrected=corrected*10+(c-'0');
         }
-        if (!value.length() || (kind!="daily" && kind!="show")) return true;
+        const bool addOne=kind=="dailyAdd" && value=="1";
+        if (!value.length() || (!addOne && kind!="daily" && kind!="show")) return true;
         for (unsigned int i=0;i<stamp.length();++i) if(stamp[i]<'0' || stamp[i]>'9') return true;
         DateTime now=rtc.now();/* Allow full RTC component ranges; format widths are minimums. */ char day[24];
         snprintf(day,sizeof(day),"%04d%02d%02d",now.year(),now.month(),now.day());
@@ -129,7 +131,16 @@ bool handleOperatingCommand(const char* topic,const char* message) {
             stamp<=settingsPrefs.getString("correction","")) return true;
         detectCar(); // Correction supersedes every already captured passage.
         uint32_t nonce=DateTime(now.year(),now.month(),now.day(),hh,mm,ss).unixtime();
-        if(!correctCountState(kind=="daily",corrected,nonce)){publishCountHealth();return true;}
+        // Resolve the relative request on the foreground count owner after replay.
+        if (addOne) {
+            serviceCountState(false);
+            serviceEventReset();
+            const DateTime appliedAt=rtc.now();
+            if (appliedAt.unixtime()<nonce || appliedAt.unixtime()-nonce>60 ||
+                appliedAt.day()!=now.day() || totalDailyCars<0 || totalDailyCars==INT_MAX) return true;
+            corrected=static_cast<uint32_t>(totalDailyCars)+1;
+        }
+        if(!correctCountState(addOne || kind=="daily",corrected,nonce)){publishCountHealth();return true;}
         settingsPrefs.putString("correction",stamp); // Journal also retains replay identity.
         saveDailyTotal();saveShowTotal();KeepMqttAlive();return true;
     }

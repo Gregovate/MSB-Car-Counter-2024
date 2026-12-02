@@ -48,6 +48,15 @@ int xQueueReceive(QueueHandle_t q,void*event,int){
 void vQueueDelete(QueueHandle_t){}
 void vTaskDelay(int){}
 int xTaskCreatePinnedToCore(void(*)(void*),const char*,int,void*,int,void*,int){return pdPASS;}
+#define MQTT_PUB_BEAM_A_STATE "A"
+#define MQTT_PUB_BEAM_B_STATE "B"
+bool mqttOnline(){return true;}
+struct Client {
+ std::vector<int> reports;
+ bool publish(const char* topic,const char* value,bool retained){
+   assert(retained);reports.push_back((topic[0]=='B'?2:0)+(value[0]=='1'));return true;
+ }
+}mqtt_client;
 void serviceIdleArchPattern(){} void setLiveIdleOwnership(bool){}
 void clearCountEventTime(){} void resetBeamDetectorAfterLoss(){}
 void serviceBeamCapture(unsigned,void(*)(uint32_t,bool,bool)){}
@@ -79,11 +88,19 @@ int main(){
  poll(3700300,false,false);poll(3700351,false,false);
  assert(pins[1] && !pins[0] && shown==119 && frames==2 && totalDailyCars==117);
  int before=writes;drainLivePassages();presentCurrentPassage();
+ assert((mqtt_client.reports==std::vector<int>{0,2})); // Backlog never replays old broken beams.
  assert(totalDailyCars==119 && liveDisplayCount(totalDailyCars)==119 && writes==before && frames==2);
  // A reverse crossing leaves both the live and dated totals alone.
  poll(3800000,false,true);poll(3800051,false,true);poll(3800200,true,true);
  poll(3800251,true,true);poll(3801000,false,false);poll(3801051,false,false);
  drainLivePassages();assert(shown==119 && totalDailyCars==119 && writes==before);
+ poll(3810000,true,false);poll(3810051,true,false);
+ publishCurrentBeamLevels(false);
+ assert(mqtt_client.reports.back()==1);
+ poll(3810200,false,false);poll(3810251,false,false);
+ publishCurrentBeamLevels(false);
+ assert(mqtt_client.reports.back()==0);
+
 }
 ''')
             exe = p / 'test'

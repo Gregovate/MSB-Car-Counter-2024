@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.12.01.2 — Publish current debounced beam levels and support journaled dailyAdd,1.
  * 26.11.30.7 — Live passage GPIO and OLED feedback independent of archival processing.
  * 26.11.30.6 — Clock the idle arch pattern independently of foreground storage and MQTT.
  * 26.11.30.5 — Service beams during heartbeat and release a stopped car before alarm telemetry.
@@ -170,7 +171,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.12.01.1";
+const char FWVersion[] = "26.12.01.2";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"
@@ -350,6 +351,7 @@ void loop() {
     beginLiveDetection();
     detectCar(); // Beam sampling precedes all foreground maintenance.
     if (passageNeedsPromptService()) {
+        if (mqttOnline()) mqtt_client.loop(); // Service the connected broker during a passage.
         serviceIdleArchPattern(); // Keep the normal pattern for unqualified traffic.
         delay(1); // Yield one scheduler tick, then drain again at the top.
         return;

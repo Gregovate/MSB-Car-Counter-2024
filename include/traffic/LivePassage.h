@@ -8,6 +8,7 @@ bool livePassageStartFailed();
 unsigned long liveCountWindowMs();
 void startLivePassages(const traffic::PassagePolicy& current);
 void drainLivePassages();
+void publishCurrentBeamLevels(bool force);
 void resetLivePassageAfterLoss();
 void consumeLiveSample(uint32_t now,bool a,bool b,const traffic::PassagePolicy& decision);
 void syncLiveDetectorSettings(unsigned waitMs,unsigned alarmMs);

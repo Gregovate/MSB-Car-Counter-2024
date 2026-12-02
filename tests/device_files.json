@@ -1,8 +1,8 @@
 {
   "tests/count_stubs/traffic/Firmware.h": "26ac4b0f43b685188688cf55b3b58c3c293ccb58a90033214cfdc47dbb76e947",
   "include/traffic/OperatingPolicy.h": "93fed668dae7b14191837e36770d58dea51b198b43ae7ce6554ab18801d0e6b5",
-  "src/services/OperatingSettings.cpp": "68836456c970c5f5a14918ebd7e98d229aa794bb569e83d8402d18f1b22171ae",
-  "tests/operating_release_test.cpp": "bfe9469e6cdc390de1cc28da3aecbc1717d195c75a97e8971e1961035119cac0",
+  "src/services/OperatingSettings.cpp": "5bd1f106ee5816ad7716fe0b93d7e071cb3634fcd047330bbd103770787177b6",
+  "tests/operating_release_test.cpp": "35b807ada27c5a95146a67022af1f32092965eecbcb870c9c83d255f03781d4f",
   "include/traffic/JournalInspection.h": "d67ce65a83f8f0092f28c5991407021a082081559e898dde21554ab0fcc7be15",
   "src/services/JournalInspection.cpp": "53ea30f446d0a9b81de5745f0225645362ae0111d1680fc291c62283c7cf8acd",
   "tools/Collect-CarJournalInspection.ps1": "a608f0d35e3d3a7d04f2b4424aebcb6da6569573307ae7f1789e84232d526590",
@@ -32,6 +32,6 @@
   "src/services/BeamCapture.cpp": "fd5cdce9d411a1153828b12cff05e689cfbe2163086510c859a0e15987072d69",
   "tests/test_beam_capture_runtime.py": "19a7134c95bac0cecc0748074511290c41a0f5d9611d694407cedba0302dccfb",
   "tests/test_sd_display.py": "3978dd8c6e00152aa1f293d9f7d5eb267ffb7d21eeb4644ffd3d3427e1bd4b21",
-  "src/services/LivePassage.cpp": "3ada74d1daf254ddc4302c48f6eeded3e1570cf97e4530dbbe26d51be7e718b7",
-  "include/traffic/LivePassage.h": "bd4d62fb53d645eed9bbdff0b439fd68a5383784e3882d3fc7537be5bd170ffd"
+  "src/services/LivePassage.cpp": "ef83922c8610bad06213fcfd6c9d657475d712038e966041c399c55a3bc465b0",
+  "include/traffic/LivePassage.h": "ca974e117d3e423170fbe490dd1bcd6e13e6d235c3eae8d164f7ddc544c98d20"
 }

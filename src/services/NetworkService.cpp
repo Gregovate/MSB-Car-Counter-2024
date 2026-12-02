@@ -1,3 +1,4 @@
+#include "traffic/LivePassage.h"
 #include "traffic/Firmware.h"
 #include "traffic/LivePassage.h"
 #include "traffic/JournalProvisioning.h"
@@ -103,6 +104,7 @@ void MQTTreconnect() {
 
         publishMQTT(MQTT_PUB_HELLO, helloPayload, true);
 
+        publishCurrentBeamLevels(true); // Replace any retained pre-disconnect beam states.
         publishEnvironmentState(); // Never publish startup/failure sentinels.
         publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars), true);
         publishMQTT(MQTT_PUB_SHOWTOTAL, String(totalShowCars), true);

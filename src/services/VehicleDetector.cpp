@@ -44,6 +44,9 @@ void countTheCar() {
 
     const bool flashSaved=commitCountJournal();
 
+    // Gate receives the new balance before timestamp formatting, serial output or SD exports.
+    publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars), true);
+
     // Build a fresh timestamp string (do NOT use now.toString here)
     char timeBuf[25];
     snprintf(timeBuf, sizeof(timeBuf),
@@ -62,7 +65,6 @@ void countTheCar() {
 
     // Publish the accepted RAM count immediately. SD durability is reported
     // separately; a publication does not claim checkpoint success.
-    publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars), true);
     publishMQTT(MQTT_PUB_SHOWTOTAL, String(totalShowCars), true);
     publishMQTT(topic, String(hourlyCount[currentHour]), true);
     publishMQTT(MQTT_PUB_TIME,timeBuf);
@@ -256,8 +258,10 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     }
     // Apply the local red/green and OLED transition before publishing raw
     // beam status: a broker write on this edge can block the foreground.
-    if(changedA) publishMQTT(MQTT_PUB_BEAM_A_STATE,String(rawA),true);
-    if(changedB) publishMQTT(MQTT_PUB_BEAM_B_STATE,String(rawB),true);
+    if(!livePassagesEnabled()) {
+        if(changedA) publishMQTT(MQTT_PUB_BEAM_A_STATE,String(rawA),true);
+        if(changedB) publishMQTT(MQTT_PUB_BEAM_B_STATE,String(rawB),true);
+    }
     if(passage.finished) reportPassage("COMPLETE",totalDailyCars);
     // Compatibility state is observational; unqualified passages do not drive arches.
     currentCarDetectState=passage.active ? (firstBeamState && secondBeamState ? BOTH_BEAMS_HIGH:FIRST_BEAM_HIGH):WAITING_FOR_CAR;
@@ -283,7 +287,7 @@ void resetBeamDetectorAfterLoss(){passage=traffic::PassagePolicy{};}
 // Give a moving car priority until B clears. A stopped vehicle must still
 // allow the clock, broker and storage to run, so cap each priority interval.
 bool passageNeedsPromptService() {
-    // The live task already has priority. Keep servicing dated totals/SD/MQTT
-    // during real traffic; foreground polling priority is only for startup.
-    return !livePassagesEnabled() && passage.active && !passage.completed && millis()-passage.start < 3000UL;
+    // Keep the foreground MQTT owner available as well as the lamp task.
+    // A parked vehicle releases this priority after the original three-second bound.
+    return passage.active && !passage.completed && millis()-passage.start < 3000UL;
 }

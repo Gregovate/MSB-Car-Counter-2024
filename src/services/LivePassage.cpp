@@ -15,6 +15,9 @@ SemaphoreHandle_t displayMutex=xSemaphoreCreateRecursiveMutexStatic(&displayStor
 traffic::PassagePolicy live;
 std::atomic<unsigned> waitMs{950},alarmMs{60000};
 std::atomic<bool> enabled{false};
+// Beam tiles represent the present debounced levels, independent of the accounting FIFO.
+std::atomic<unsigned> liveLevels{0};
+int publishedLevels=-1; // Foreground MQTT owner only.
 unsigned debounceMs,minimumMs;
 bool previousA=false,previousB=false,alarmSent=false,dispatching=false;
 bool foregroundCredit=false;
@@ -40,6 +43,7 @@ void liveSample(uint32_t at,bool a,bool b) {
     const bool alreadyRed=live.qualified && !live.completed;
     live.update(a,b,at,minimumMs,waitMs.load());
     previousA=a;previousB=b;
+    if(changed) liveLevels.store(unsigned(a) | (unsigned(b)<<1));
     if(live.started){alarmSent=false;++passageSerial;}
     const bool red=live.qualified && !live.completed;
     const bool alarm=live.active && !live.completed && !alarmSent && at-live.start>=alarmMs.load();
@@ -117,6 +121,7 @@ void startLivePassages(const traffic::PassagePolicy& current) {
         nextLamp=live.qualified ? Red : Approach;
     }
     previousA=stableFirstBeamState;previousB=stableSecondBeamState;
+    liveLevels.store(unsigned(previousA) | (unsigned(previousB)<<1));
     savedBase=totalDailyCars;refreshWindow();
     debounceMs=debounceDelay;minimumMs=minActivationDuration;
     syncLiveDetectorSettings(waitDuration,carCounterTimeout);
@@ -129,6 +134,7 @@ void startLivePassages(const traffic::PassagePolicy& current) {
 void resetLivePassageAfterLoss() {
     live=traffic::PassagePolicy{};nextLamp=Keep;++passageSerial;
     previousA=previousB=alarmSent=false;
+    liveLevels.store(0); // Capture reseeds from the pins after overflow.
     setLiveIdleOwnership(false);
     Notification event{};event.reset=true;
     xQueueSend(notices,&event,portMAX_DELAY);
@@ -140,9 +146,22 @@ void settleLiveDisplay() {
     foregroundSerial=0;
     savedBase=totalDailyCars;
 }
+void publishCurrentBeamLevels(bool force) {
+    const int levels=static_cast<int>(liveLevels.load());
+    if ((!force && levels==publishedLevels) || !livePassagesEnabled() || !mqttOnline()) return;
+    // A failed socket write is retried with the latest levels on the next drain.
+    const int changed=(force || publishedLevels<0) ? 3 : levels^publishedLevels;
+    if ((changed&1) && !mqtt_client.publish(MQTT_PUB_BEAM_A_STATE,(levels&1)?"1":"0",true)) return;
+    if ((changed&2) && !mqtt_client.publish(MQTT_PUB_BEAM_B_STATE,(levels&2)?"1":"0",true)) {
+        publishedLevels=-1;
+        return;
+    }
+    publishedLevels=levels;
+}
 void drainLivePassages() {
     if(dispatching)return;
     dispatching=true;
+    publishCurrentBeamLevels(false);
     {
         CounterDisplayLock lock;
         savedBase=totalDailyCars;
@@ -150,6 +169,7 @@ void drainLivePassages() {
     refreshWindow();
     Notification event;
     while(xQueueReceive(notices,&event,0)==pdTRUE) {
+        publishCurrentBeamLevels(false);
         foregroundCredit=event.credited;
         foregroundSerial=event.decision.finished && event.decision.accepted ? event.serial : 0;
         if(event.reset)resetBeamDetectorAfterLoss();
