@@ -20,6 +20,8 @@ int greenAtLastFrame=0;
 int beforeCommitFrames=0;
 bool commitAfterSettlement(){
     assert(settledCounts.size()>size_t(beforeCommitFrames));
+    assert(!messages.empty() && messages.back().first==MQTT_PUB_ENTER_CARS);
+    assert(messages.back().second==String(totalDailyCars) && messageRetained.back());
     beforeCommitFrames=settledCounts.size();
     return commitCountJournal();
 }

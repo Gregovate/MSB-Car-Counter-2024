@@ -4,10 +4,25 @@
 // Extracted from the production baseline; behavior fixes are separate changes.
 
 
+namespace {
+bool entrancePublishPending=false;
+unsigned long lastEntranceAttempt=0;
+}
+
 void publishMQTT(const char *topic, const String &message, bool retainFlag) {
     if (!countTopicPublishable(topic) || !mqttOnline()) return;
-    mqtt_client.publish(topic,message.c_str(),retainFlag);
+    const bool sent=mqtt_client.publish(topic,message.c_str(),retainFlag);
     start_MqttMillis=millis();
+    if (retainFlag && (!sent || entrancePublishPending) && strcmp(topic,MQTT_PUB_ENTER_CARS)==0) {
+        entrancePublishPending=!sent;
+        lastEntranceAttempt=start_MqttMillis;
+    }
+}
+
+void retryEntrancePublish() {
+    if (!entrancePublishPending || millis()-lastEntranceAttempt<250UL || !mqttOnline() || !countsReady()) return;
+    // A reset or correction may have superseded the failed value.
+    publishMQTT(MQTT_PUB_ENTER_CARS,String(totalDailyCars),true);
 }
 
 void publishMQTT(const char *topic, const String &message) {

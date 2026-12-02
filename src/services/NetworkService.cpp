@@ -144,7 +144,6 @@ void MQTTreconnect() {
         mqtt_client.subscribe((String(topic_base_path)+"/Config/operatingSettings").c_str());
                 mqtt_client.subscribe((String(topic_base_path)+"/Config/countCorrection").c_str());
                 mqtt_client.subscribe((String(topic_base_path)+"/Config/showStartDate").c_str());
-                KeepMqttAlive();
 
                 // Log subscriptions
         Serial.println("Subscribed to MQTT topics.");

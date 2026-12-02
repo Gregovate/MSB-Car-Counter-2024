@@ -42,10 +42,10 @@ void countTheCar() {
     // Replaying this record never writes either lamp or redraws the OLED.
     settleLiveDisplay();
 
-    const bool flashSaved=commitCountJournal();
-
-    // Gate receives the new balance before timestamp formatting, serial output or SD exports.
+    // Send the accepted entrance total before flash and SD work on this passage.
     publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars), true);
+
+    const bool flashSaved=commitCountJournal();
 
     // Build a fresh timestamp string (do NOT use now.toString here)
     char timeBuf[25];
