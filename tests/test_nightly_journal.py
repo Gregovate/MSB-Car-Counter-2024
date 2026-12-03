@@ -38,7 +38,52 @@ const char* storeHealth(){return "OK";} bool productionBlocked(){return false;}
 int recordingYear(){return 2026;} bool countsReady(){return true;}
 const char* root(){return "GC";} unsigned millis(){return ticks+=101;}
 METHOD
-int main(){
+// Drive the actual night worker after an append first reports a full journal.
+int exerciseFullJournal() {
+    const unsigned capacity = 2 * journalSlots;
+    JournalEvent vehicle{};
+    vehicle.kind = 1;
+    assert(journal.open(true));
+    for (unsigned n = 1; n <= capacity; ++n)
+        assert(journal.append(vehicle, showCounts(n)) == JournalAppend::Durable);
+    const auto full = flash.bytes;
+    assert(journal.append(vehicle, showCounts(capacity + 1)) == JournalAppend::Full);
+
+    currentTimeMinute = minute = 900;
+    serviceTrafficJournal();
+    assert(sd.files.empty() && flash.bytes == full);
+    currentTimeMinute = minute = 0;
+    for (unsigned i = 0; i < capacity; ++i) serviceTrafficJournal();
+    assert(sd.files.size() == capacity && flash.bytes == full);
+
+    // A mismatch on the independent bank readback must block retirement.
+    const auto first = sd.files.at(1);
+    sd.files.at(1).event.kind ^= 1;
+    serviceTrafficJournal();
+    assert(flash.bytes == full);
+    sd.files.at(1) = first;
+    for (unsigned i = 0; i < capacity + 10; ++i) serviceTrafficJournal();
+    if (journal.availableSlots() != capacity - 1)
+        std::cerr << "Full-journal worker: " << archiveHealth << ", free=" << journal.availableSlots() << '\n';
+    assert(journal.availableSlots() == capacity - 1);
+    const auto checkpoint = showCounts(capacity);
+    assert(journal.open(true));
+    assert(memcmp(journal.snapshot(), &checkpoint, sizeof(checkpoint)) == 0);
+    for (unsigned n = 1; n <= capacity; ++n) {
+        const auto saved = showCounts(n);
+        assert(memcmp(&sd.files.at(n).counts, &saved, sizeof(saved)) == 0);
+    }
+    assert(journal.append(vehicle, showCounts(capacity + 1)) == JournalAppend::Durable);
+
+    // A real flash read failure must still stop archive work.
+    const auto beforeReadFailure = flash.bytes;
+    flash.failRead = true;
+    serviceTrafficJournal();
+    assert(std::string(archiveHealth) == "FLASH_NOT_READY" && flash.bytes == beforeReadFailure);
+    return 0;
+}
+int main(int argc, char** argv){
+    if (argc==2 && std::string(argv[1])=="--full") return exerciseFullJournal();
     assert(journal.open(true)); traffic::JournalEvent e{};e.kind=1;
     for(unsigned n=1;n<=1250;++n)assert(journal.append(e,counts(n))==JournalAppend::Durable);
     currentTimeMinute=minute=1439;serviceTrafficJournal();assert(sd.files.empty());
@@ -62,3 +107,4 @@ int main(){
                             '-I'+str(ROOT/'include'), '-I'+str(ROOT/'tests'),
                             str(src), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
+            subprocess.run([str(exe), '--full'], check=True)

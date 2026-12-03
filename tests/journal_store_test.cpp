@@ -31,7 +31,61 @@ struct Archive {
  }
 };
 CountRecord counts(unsigned n){CountRecord r{};r.magic=0x4d534232;r.sequence=n+1;r.date=20261123;r.daily=n;r.show=n;r.hourly[17]=n;r.official[17]=n;r.officialComplete=1;r.checksum=countChecksum(r);return r;}
+// Use separate daily/season totals and exercise all five official hourly buckets.
+static CountRecord showCounts(unsigned n) {
+    auto record = counts(n);
+    record.show = 2350 + n;
+    const unsigned perTwenty[5] = {10, 4, 3, 2, 1};
+    unsigned remaining = n % 20;
+    for (unsigned bucket = 0; bucket < 5; ++bucket) {
+        const unsigned extra = std::min(remaining, perTwenty[bucket]);
+        const unsigned value = (n / 20) * perTwenty[bucket] + extra;
+        record.hourly[17 + bucket] = value;
+        record.official[17 + bucket] = value;
+        remaining -= extra;
+    }
+    record.checksum = countChecksum(record);
+    return record;
+}
+
+// Reproduce the ordering that produced Gate's overlapping banks in December 2026.
+static void checkDelayedRollover() {
+    Flash flash;
+    JournalStore<Flash> journal(flash);
+    Archive archive;
+    JournalEvent vehicle{};
+    vehicle.kind = 1;
+    assert(journal.open(true));
+    for (unsigned sequence = 1; sequence <= 4066; ++sequence) {
+        assert(journal.append(vehicle, showCounts(sequence)) == JournalAppend::Durable);
+        if (sequence == 2439) {
+            assert(journal.replay(archive));
+            assert(journal.reclaim(0, archive));
+        }
+        // No more maintenance. Reboot a copy on each side of the failing append.
+        if (sequence >= 4064) {
+            Flash image = flash;
+            JournalStore<Flash> reboot(image);
+            if (!reboot.open(true)) {
+                std::cerr << "Reopen failed at " << sequence << " corrupt="
+                          << (reboot.health() == JournalHealth::Corrupt) << '\n';
+                assert(false);
+            }
+            const auto expected = showCounts(sequence);
+            assert(reboot.sequence() == sequence);
+            assert(memcmp(reboot.snapshot(), &expected, sizeof(expected)) == 0);
+            Archive combined = archive;
+            assert(reboot.replay(combined) && combined.files.size() == sequence);
+            for (unsigned i = 1; i <= sequence; ++i) {
+                const auto saved = showCounts(i);
+                assert(memcmp(&combined.files.at(i).counts, &saved, sizeof(saved)) == 0);
+            }
+        }
+    }
+}
+
 int main(){
+ checkDelayedRollover();
  JournalPartition data{1,0x82,0x290000,0x160000,false},a{0,0x10,0x10000,0x140000,false},b{0,0x11,0x150000,0x140000,false};
  assert(approveJournalPartition(data,a,b));auto bad=data;bad.type=0;assert(!approveJournalPartition(bad,a,b));bad=data;bad.address=a.address;assert(!approveJournalPartition(bad,a,b));bad=data;bad.size=128*1024;assert(!approveJournalPartition(bad,a,b));bad=data;bad.encrypted=true;assert(!approveJournalPartition(bad,a,b));b.subtype=0;assert(!approveJournalPartition(data,a,b));
  Flash seed;JournalStore<Flash> first(seed);assert(first.open(true));JournalEvent e{};e.bootId=42;e.localEpoch=1795453200;e.kind=1;e.passageMs=582000;
@@ -83,9 +137,9 @@ int main(){
  JournalStore<Flash> rotated(f);assert(rotated.open(true));assert(rotated.sequence()==3251);
  assert(rotated.latest()->counts.daily==3251);
  Archive rebuilt;assert(rotated.replay(rebuilt));assert(rebuilt.files.size()==journalSlots+1);
- // Two busy nights, with archive service completely paused during traffic.
+ // Twenty busy-night cycles (25,000 passages), with archiving paused during traffic.
  Flash nights;JournalStore<Flash> night(nights);assert(night.open(true));Archive sd;
- for(unsigned day=0;day<2;++day){
+ for(unsigned day=0;day<20;++day){
   for(unsigned n=1;n<=1250;++n)assert(night.append(e,counts(day*1250+n))==JournalAppend::Durable);
   assert(night.replay(sd));assert(night.stageNightlyCheckpoint(1,42));assert(night.replay(sd));
   const unsigned victim=night.bankLastSequence(0)<night.bankLastSequence(1)?0:1;
@@ -93,7 +147,8 @@ int main(){
   while(progress.slot<1250){auto before=progress.slot;assert(!night.reclaimStep(victim,sd,progress));assert(progress.slot==before+1);}
   while(!night.reclaimStep(victim,sd,progress)){assert(progress.slot<=1251);}
   assert(night.availableSlots()==2*journalSlots-1);
-  JournalStore<Flash> boot(nights);assert(boot.open(true));assert(boot.snapshot()->daily==(day+1)*1250);
+  assert(night.open(true));assert(night.snapshot()->daily==(day+1)*1250);
+  assert(sd.files.size()==(day+1)*1251); // All passages and one checkpoint per cycle.
  }
  // Unknown filesystem bytes, even deep in a blank-looking bank, are protected.
  Flash foreign;foreign.bytes[700000]=0;JournalStore<Flash> protect(foreign);before=foreign.bytes;assert(!protect.open(true));assert(before==foreign.bytes && foreign.writes==0);

@@ -120,7 +120,9 @@ void serviceTrafficJournal(const JournalCatchUp* catchUp) {
         archivedThrough=record.sequence;
         archiveHealth=daytimeCatchUp ? "ARCHIVING_BEFORE_SHOW" : "OK";return;
     }
-    if(journal.health()!=traffic::JournalHealth::Ready){
+    // A full journal can still be read and retired after SD verification.
+    const auto journalState = journal.health();
+    if (journalState != traffic::JournalHealth::Ready && journalState != traffic::JournalHealth::Full) {
         progress={};health=storeHealth();archiveHealth="FLASH_NOT_READY";return;
     }
     for(unsigned bank=0;bank<2;++bank){

@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.12.03.3 — Let the archive worker safely reclaim a full journal after a refused append.
  * 26.12.03.2 — Display scheduled and in-progress SD archiving with a neutral status.
  * 26.12.03.1 — Fix pending-count NVS namespace and preserve SD-only restore faults.
  * 26.12.02.1 — Archive and reclaim the flash journal only from midnight to 6 AM local time.
@@ -175,7 +176,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.12.03.2";
+const char FWVersion[] = "26.12.03.3";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"
