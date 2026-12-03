@@ -4,6 +4,9 @@
 // Extracted from the production baseline; behavior fixes are separate changes.
 void checkSdHealth() {
     if (SD.cardType()==CARD_NONE) {
+        sdAvailable=false;
+        // Never remount the filesystem under an outstanding archive write.
+        if (journalArchiveBusy()) return;
         // One bounded mount attempt on the existing health timer. Do not end a
         // mounted filesystem underneath asynchronous downloads or live files.
         if(!SD.begin(PIN_SPI_CS,SPI,4000000) || SD.cardType()==CARD_NONE) {

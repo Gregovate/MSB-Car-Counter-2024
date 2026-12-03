@@ -82,36 +82,18 @@ void countTheCar() {
     Serial.print(F("TotalDailyCars after increment: "));
     Serial.println(totalDailyCars);
 
-    // Build the current recording-year log path.
-    String enterLogPath = String(seasonFolder) + fileName6;
-
-    // Open file for writing Car Data
-    myFile = sdAvailable ? recordingOpen(enterLogPath.c_str(), FILE_APPEND) : File(); // EnterLog.csv in season folder
-    if (myFile) {
-        // NEW CSV FORMAT:
-        // DateTime, TimeToPass_ms, EnterDailyTotal, AB_Follow_ms, TimeBetweenCars_ms
-
-        myFile.print(timeBuf);
-        myFile.print(", ");
-        myFile.print(timeToPassMS);        // A->B broken -> B clear (set in CAR_DETECTED)
-        myFile.print(", ");
-        myFile.print(productionActive() ? officialDailyPassages() : totalDailyCars);      // EnterDailyTotal
-        myFile.print(", ");
-        myFile.print(abFollow_ms);         // A->B follow time (Beam 2 first high)
-        myFile.print(", ");
-        myFile.println(timeBetweenCars_ms);
-
-        myFile.close();
-
-        Serial.print(F(" Car "));
-        Serial.print(totalDailyCars);
-        Serial.println(F(" Logged to SD Card."));
-
-
-    } else {
-        Serial.print(F("SD Card: Cannot open the file: "));
-        Serial.println(fileName6);
-    }
+    // One append per eligible passage, regardless of the season file size.
+    // Keep the existing field order, spacing and Arduino println line ending.
+    char row[128];
+    const int length = snprintf(row, sizeof(row), "%s, %lu, %d, %lu, %lu\r\n",
+        timeBuf, static_cast<unsigned long>(timeToPassMS),
+        productionActive() ? officialDailyPassages() : totalDailyCars,
+        static_cast<unsigned long>(abFollow_ms), static_cast<unsigned long>(timeBetweenCars_ms));
+    File log = sdAvailable ? recordingOpen(String(seasonFolder) + fileName6, FILE_APPEND) : File();
+    const bool complete = log && length > 0 && size_t(length) < sizeof(row) &&
+        log.write(reinterpret_cast<const uint8_t*>(row), size_t(length)) == size_t(length);
+    log.close();
+    if (!complete) Serial.println(F("SD passage log append failed"));
 }
 
 namespace {

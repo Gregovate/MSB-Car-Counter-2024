@@ -17,6 +17,7 @@ struct JournalCatchUp {
 };
 void serviceTrafficJournal(const JournalCatchUp* catchUp = nullptr);
 void publishTrafficJournalHealth();
+bool journalArchiveBusy();
 const char* trafficJournalHealth();
 bool trafficJournalDurable();
 void setTrafficVehicleEvent(uint32_t endMs,uint32_t passageMs,uint32_t followMs,uint32_t brokenMs,uint32_t betweenMs,uint32_t clearBeforeMs=0);

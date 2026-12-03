@@ -25,6 +25,13 @@ namespace traffic { template<class F> struct SdJournalArchive {
     bool storeVerified(const JournalRecord& r){return sd.storeVerified(r);}
     bool isVerified(const JournalRecord& r){return sd.isVerified(r);}
 }; }
+struct TestWorker : traffic::SdJournalArchive<fs::SDFS> {
+    TestWorker():SdJournalArchive(SD,2026,"GC",0){}
+    void configure(unsigned,const char*,unsigned){}
+    void invalidate(){}
+    bool busy()const{return false;}
+    bool pending()const{return false;}
+} archiveWorker;
 unsigned currentTimeMinute=0,minute=0,ticks=0,lastArchiveMs=0,archivedThrough=0,bootId=1;
 bool opened=true,rtcReady=true,sdAvailable=true;
 const char *archiveHealth="",*health="";
@@ -62,7 +69,7 @@ int exerciseFullJournal() {
     serviceTrafficJournal();
     assert(flash.bytes == full);
     sd.files.at(1) = first;
-    for (unsigned i = 0; i < capacity + 10; ++i) serviceTrafficJournal();
+    for (unsigned i = 0; i < capacity + 2 * journalBankBytes / 4096 + 10; ++i) serviceTrafficJournal();
     if (journal.availableSlots() != capacity - 1)
         std::cerr << "Full-journal worker: " << archiveHealth << ", free=" << journal.availableSlots() << '\n';
     assert(journal.availableSlots() == capacity - 1);
@@ -95,7 +102,7 @@ int main(int argc, char** argv){
     for(unsigned i=0;i<1300;++i)serviceTrafficJournal();
     assert(before==flash.bytes && journal.availableSlots()<3249);
     currentTimeMinute=minute=0;
-    for(unsigned i=0;i<1300;++i)serviceTrafficJournal();
+    for(unsigned i=0;i<1500;++i)serviceTrafficJournal();
     assert(journal.availableSlots()==3249 && journal.snapshot()->daily==1250);
 }
 """

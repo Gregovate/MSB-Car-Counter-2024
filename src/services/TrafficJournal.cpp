@@ -1,6 +1,6 @@
 #include "traffic/Firmware.h"
 #include "traffic/Esp32JournalPartition.h"
-#include "traffic/SdJournalArchive.h"
+#include "traffic/DeferredJournalArchive.h"
 #include <esp_system.h>
 #include "traffic/OccupancyPage.h"
 #include <Preferences.h>
@@ -9,6 +9,7 @@ namespace {
 traffic::Esp32JournalPartition partition;
 traffic::JournalStore<traffic::Esp32JournalPartition> journal(partition);
 bool initialized=false,opened=false,durable=false;
+traffic::DeferredJournalArchive<fs::SDFS> archiveWorker(SD);
 uint32_t archivedThrough=0,lastArchiveMs=0,bootId=0;
 traffic::JournalEvent vehicle{};
 bool vehiclePending=false;
@@ -75,6 +76,7 @@ bool appendUndatedTraffic(uint32_t pending) {
     vehiclePending=false;durable=result==traffic::JournalAppend::Durable;health=storeHealth();
     return durable;
 }
+bool journalArchiveBusy() { return archiveWorker.busy(); }
 void publishTrafficJournalHealth() {
     const String base=String(topic_base_path)+"/System/";
     publishMQTT((base+"journalHealth").c_str(),health,true);
@@ -86,10 +88,12 @@ void publishTrafficJournalHealth() {
 void serviceTrafficJournal(const JournalCatchUp* catchUp) {
     static decltype(journal)::ReclaimProgress progress{};
     static uint32_t checkpointDate=0;
-    if (productionBlocked()) return;
-    if(!opened){archiveHealth="FLASH_NOT_READY";return;}
+    static bool haveRecord=false;
+    static traffic::JournalRecord record{};
+    if (productionBlocked()) { archiveWorker.invalidate(); haveRecord=false; progress={}; return; }
+    if(!opened){archiveWorker.invalidate();haveRecord=false;archiveHealth="FLASH_NOT_READY";return;}
     if(!sdAvailable || !countsReady()){
-        progress={};
+        archiveWorker.invalidate();haveRecord=false;progress={};
         archiveHealth=sdAvailable?"WAITING_FOR_BASELINE":"SD_OFFLINE_FLASH_ONLY";return;
     }
     // Retiring the last bank containing this backlog disarms catch-up across reboots.
@@ -98,25 +102,31 @@ void serviceTrafficJournal(const JournalCatchUp* catchUp) {
         journal.oldestRetainedSequence() <= catchUp->throughSequence &&
         journal.sequence() >= catchUp->throughSequence && currentTimeMinute < catchUp->stopMinute;
     if(currentTimeMinute>=360 && !backlog){
-        progress={};archiveHealth="DEFERRED_UNTIL_MIDNIGHT";return;
+        archiveWorker.invalidate();haveRecord=false;progress={};archiveHealth="DEFERRED_UNTIL_MIDNIGHT";return;
     }
     if(millis()-lastArchiveMs<100)return;
     lastArchiveMs=millis();
-    if(!rtcReady || rtc.lostPower()){progress={};archiveHealth="WAITING_FOR_CLOCK";return;}
+    if(!rtcReady || rtc.lostPower()){archiveWorker.invalidate();haveRecord=false;progress={};archiveHealth="WAITING_FOR_CLOCK";return;}
     DateTime now=rtc.now();
     if(!now.isValid() || now.year()!=recordingYear()){
-        progress={};archiveHealth="WAITING_FOR_CLOCK";return;
+        archiveWorker.invalidate();haveRecord=false;progress={};archiveHealth="WAITING_FOR_CLOCK";return;
     }
     const uint32_t date=now.year()*10000UL+now.month()*100UL+now.day();
     const unsigned minute=now.hour()*60U+now.minute();
     const bool daytimeCatchUp = backlog && date==catchUp->date && minute<catchUp->stopMinute;
     if(minute>=360 && !daytimeCatchUp){
-        progress={};archiveHealth="WAITING_FOR_WINDOW";return;
+        archiveWorker.invalidate();haveRecord=false;progress={};archiveHealth="WAITING_FOR_WINDOW";return;
     }
-    traffic::SdJournalArchive<fs::SDFS> archive(SD,recordingYear(),root(),session.floor);
-    traffic::JournalRecord record{};
-    if(journal.readAfter(archivedThrough,record)){
-        if(!archive.storeVerified(record)){archiveHealth="SD_WRITE_VERIFY_FAILED_RETRY";return;}
+    archiveWorker.configure(recordingYear(),root(),session.floor);
+    if (!haveRecord) haveRecord=journal.readAfter(archivedThrough,record);
+    if (haveRecord) {
+        if (!archiveWorker.storeVerified(record)) {
+            archiveHealth = archiveWorker.pending()
+                ? (daytimeCatchUp ? "ARCHIVING_BEFORE_SHOW" : "ARCHIVING")
+                : "SD_WRITE_VERIFY_FAILED_RETRY";
+            return;
+        }
+        haveRecord=false;
         archivedThrough=record.sequence;
         archiveHealth=daytimeCatchUp ? "ARCHIVING_BEFORE_SHOW" : "OK";return;
     }
@@ -129,8 +139,8 @@ void serviceTrafficJournal(const JournalCatchUp* catchUp) {
         const uint32_t last=journal.bankLastSequence(bank);
         if(!last || last>=journal.sequence() || last>archivedThrough)continue;
         uint32_t before=progress.slot;
-        if(journal.reclaimStep(bank,archive,progress)){progress={};archiveHealth="OK";}
-        else archiveHealth=before!=progress.slot?"VERIFYING_ARCHIVE":"RECLAIM_PENDING";
+        if(journal.reclaimStep(bank,archiveWorker,progress)){progress={};archiveHealth="OK";}
+        else archiveHealth=(before!=progress.slot || journal.retiring() || archiveWorker.pending())?"VERIFYING_ARCHIVE":"RECLAIM_PENDING";
         health=storeHealth();return;
     }
     if(checkpointDate!=date && journal.sequence()==archivedThrough && journal.needsNightlyCheckpoint()){
@@ -232,6 +242,7 @@ bool requestProductionSession() {
     sessionStatus="ARCHIVING_TEST";return true;
 }
 void serviceProductionSession() {
+    if (archiveWorker.busy()) return;
     if(sessionFault || productionActive())return;
     static uint32_t lastAttempt=0;
     if(millis()-lastAttempt<(productionRequested()?100UL:1000UL))return;

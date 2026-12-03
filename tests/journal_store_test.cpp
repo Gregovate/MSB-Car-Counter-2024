@@ -9,9 +9,10 @@ using namespace traffic;
 struct Flash {
     std::vector<uint8_t> bytes=std::vector<uint8_t>(2*journalBankBytes,0xff);
     int eraseBudget=-1;
+    unsigned eraseBytes=0;
     int budget=-1;bool failRead=false;unsigned writes=0;
     bool read(uint32_t off,void* dst,size_t n){if(failRead || uint64_t(off)+n>bytes.size())return false;memcpy(dst,bytes.data()+off,n);return true;}
-    bool erase(uint32_t off,size_t n){if(uint64_t(off)+n>bytes.size())return false;for(size_t i=0;i<n;i+=4096){if(eraseBudget==0)return false;if(eraseBudget>0)--eraseBudget;std::fill(bytes.begin()+off+i,bytes.begin()+off+i+4096,0xff);}return true;}
+    bool erase(uint32_t off,size_t n){eraseBytes+=n;if(uint64_t(off)+n>bytes.size())return false;for(size_t i=0;i<n;i+=4096){if(eraseBudget==0)return false;if(eraseBudget>0)--eraseBudget;std::fill(bytes.begin()+off+i,bytes.begin()+off+i+4096,0xff);}return true;}
     bool write(uint32_t off,const void* src,size_t n){
         ++writes;if(uint64_t(off)+n>bytes.size())return false;
         const auto* p=static_cast<const uint8_t*>(src);
@@ -84,7 +85,43 @@ static void checkDelayedRollover() {
     }
 }
 
+void passageDuringRetirement() {
+    Flash flash;
+    JournalStore<Flash> journal(flash);
+    Archive archive;
+    JournalEvent vehicle{};
+    vehicle.kind=1;
+    assert(journal.open(true));
+    for(unsigned n=1; n<=64; ++n)
+        assert(journal.append(vehicle,showCounts(n))==JournalAppend::Durable);
+    assert(journal.stageNightlyCheckpoint(100,1) && journal.replay(archive));
+    JournalStore<Flash>::ReclaimProgress proof;
+    while(!journal.retiring()) assert(!journal.reclaimStep(0,archive,proof));
+    const unsigned freeBefore=journal.availableSlots();
+    unsigned crossings=64;
+    for(unsigned offset=0;offset<journalBankBytes;offset+=4096) {
+        const auto bytes=flash.eraseBytes;
+        const bool done=journal.reclaimStep(0,archive,proof);
+        assert(flash.eraseBytes==bytes+4096 && done==(offset+4096==journalBankBytes));
+        if(offset==4096 || offset==journalBankBytes/2) {
+            // Traffic may continue in the retained bank while erase is paused.
+            ++crossings;
+            assert(journal.append(vehicle,showCounts(crossings))==JournalAppend::Durable);
+            assert(journal.availableSlots()==freeBefore-(crossings-64));
+            Flash cut=flash;
+            JournalStore<Flash> reboot(cut);
+            assert(reboot.open(true));
+            const auto expected=showCounts(crossings);
+            assert(!memcmp(reboot.snapshot(),&expected,sizeof(expected)));
+            assert(reboot.availableSlots()==2*journalSlots-1-(crossings-64));
+            proof={}; // Service may lose its SD/window cursor between slices.
+        }
+    }
+    assert(journal.open(true) && journal.snapshot()->daily==showCounts(crossings).daily);
+}
+
 int main(){
+ passageDuringRetirement();
  checkDelayedRollover();
  JournalPartition data{1,0x82,0x290000,0x160000,false},a{0,0x10,0x10000,0x140000,false},b{0,0x11,0x150000,0x140000,false};
  assert(approveJournalPartition(data,a,b));auto bad=data;bad.type=0;assert(!approveJournalPartition(bad,a,b));bad=data;bad.address=a.address;assert(!approveJournalPartition(bad,a,b));bad=data;bad.size=128*1024;assert(!approveJournalPartition(bad,a,b));bad=data;bad.encrypted=true;assert(!approveJournalPartition(bad,a,b));b.subtype=0;assert(!approveJournalPartition(data,a,b));

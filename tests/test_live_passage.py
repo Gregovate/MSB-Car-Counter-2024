@@ -11,10 +11,19 @@ class LivePassageTest(unittest.TestCase):
     def test_outputs_while_accounting_is_stopped(self):
         self.run_trace()
 
-    def run_trace(self, stall_probe=False):
+    def test_stalled_foreground_at_six_cars_per_minute(self):
+        self.run_trace(stall_probe=True, spacing=10000)
+
+    def test_stalled_foreground_with_close_pairs(self):
+        self.run_trace(stall_probe=True)
+
+    def run_trace(self, stall_probe=False, spacing=1800):
         with tempfile.TemporaryDirectory() as folder:
             p = Path(folder)
-            (p / 'traffic').mkdir()
+            for sub in ('traffic','driver','soc'):
+                (p / sub).mkdir()
+            for header in ('driver/gpio.h','soc/gpio_struct.h','esp_intr_alloc.h','esp_timer.h'):
+                (p / header).write_text('')
             (p / 'traffic/Firmware.h').write_text(r'''#pragma once
 #include <cassert>
 #include <cstdio>
@@ -43,25 +52,6 @@ using StaticSemaphore_t=int;
 using SemaphoreHandle_t=int*;
 int* xSemaphoreCreateRecursiveMutexStatic(int*p){return p;}
 void xSemaphoreTakeRecursive(int*,int){} void xSemaphoreGiveRecursive(int*){}
-struct MockQueue {size_t width=0,capacity=0;std::deque<std::vector<char>> records;} fifo;
-using QueueHandle_t=MockQueue*;
-QueueHandle_t xQueueCreate(int count,size_t n){fifo.capacity=count;fifo.width=n;return &fifo;}
-void xQueueSend(QueueHandle_t q,void*event,int){
- // A full queue would suspend the firmware producer here. Fail the host test
- // immediately instead of silently granting it more memory than the ESP32.
- if(q->records.size()==q->capacity){
-   std::fprintf(stderr,"Car passage task would block: %zu notices, OLED advanced by %d, trace time %u ms\n",
-                q->capacity,shown-117,ticks);
-   std::exit(1);
- }
- auto bytes=static_cast<char*>(event);
- q->records.emplace_back(bytes,bytes+q->width);
-}
-int xQueueReceive(QueueHandle_t q,void*event,int){
- if(q->records.empty())return 0;
- memcpy(event,q->records.front().data(),q->width);q->records.pop_front();return 1;
-}
-void vQueueDelete(QueueHandle_t){}
 void vTaskDelay(int){}
 int xTaskCreatePinnedToCore(void(*)(void*),const char*,int,void*,int,void*,int){return pdPASS;}
 #define MQTT_PUB_BEAM_A_STATE "A"
@@ -74,33 +64,74 @@ struct Client {
  }
 }mqtt_client;
 void serviceIdleArchPattern(){} void setLiveIdleOwnership(bool){}
-void clearCountEventTime(){} void resetBeamDetectorAfterLoss(){}
-void serviceBeamCapture(unsigned,void(*)(uint32_t,bool,bool)){}
+#define DRAM_ATTR
+#define IRAM_ATTR
+#define ESP_OK 0
+#define ESP_INTR_FLAG_IRAM 1024
+#define GPIO_INTR_ANYEDGE 3
+using gpio_num_t=int;
+using portMUX_TYPE=int;
+#define portMUX_INITIALIZER_UNLOCKED 0
+#define portENTER_CRITICAL_ISR(p) ((void)(p))
+#define portEXIT_CRITICAL_ISR(p) ((void)(p))
+#define portENTER_CRITICAL(p) ((void)(p))
+#define portEXIT_CRITICAL(p) ((void)(p))
+int gpio_install_isr_service(int){return 0;}
+int gpio_set_intr_type(int,int){return 0;}
+int gpio_isr_handler_add(int,void(*)(void*),void*){return 0;}
+struct {uint32_t in=0;struct{uint32_t val=0;}in1;}GPIO;
+int64_t esp_timer_get_time(){return uint64_t(ticks)*1000;}
+struct DateTime {
+ uint32_t epoch;explicit DateTime(uint32_t e=1795453200):epoch(e){}
+ uint32_t unixtime(){return epoch;}bool isValid(){return true;}int year(){return 2026;}
+};
+struct {DateTime now(){return DateTime();}bool lostPower(){return false;}}rtc;
+bool rtcReady=true;
+int recordingYear(){return 2026;}
+#include <string>
+struct String:std::string{using std::string::string;String(const std::string&s):std::string(s){}String(uint32_t n):std::string(std::to_string(n)){}};
+void publishMQTT(const char*,const String&,bool){}
+#define topic_base_path "counter"
+void resetBeamDetectorAfterLoss(){}
+#include "traffic/BeamCapture.h"
 unsigned long liveCountWindowMs(){return 86400000;}
 void consumeLiveSample(uint32_t,bool,bool,const traffic::PassagePolicy& choice){
  if(choice.finished && choice.accepted){++totalDailyCars;settleLiveDisplay();}
 }
 ''')
-            (p / 'test.cpp').write_text('#include "' + str(ROOT / 'src/services/LivePassage.cpp') + '"\n' + r'''
+            (p / 'test.cpp').write_text('#include "' + str(ROOT / 'src/services/BeamCapture.cpp') + '"\n#include "' + str(ROOT / 'src/services/LivePassage.cpp') + '"\n' + r'''
 int main(){
+ initializeBeamCapture(33,32);
  startLivePassages(traffic::PassagePolicy{});
- traffic::BeamTimeline timeline;
  auto poll=[&](uint32_t at,bool a,bool b){
-   ticks=at;timeline.edge(at,a,b,50,liveSample);timeline.finish(at,50,liveSample);presentCurrentPassage();
+   ticks=at;
+   uint32_t bits=(a?2:0)|(b?1:0);
+   if(bits!=GPIO.in1.val){GPIO.in1.val=bits;captureEdge(nullptr);}
+   servicePresentationCapture(50,liveSample);
+   presentCurrentPassage();
  };
 #ifdef STALL_PROBE
  // Continue feeding qualified passages with the accounting consumer stopped.
  // Only the producer runs. A blocking send must fail this acceptance probe.
  poll(100,false,false);
  for(unsigned n=0;n<100;++n){
-   const unsigned at=1000+1800*n;
+   const unsigned at=1000+SPACING*n;
    poll(at,true,false);poll(at+51,true,false);
    poll(at+220,true,true);poll(at+271,true,true);poll(at+560,true,true);
    poll(at+900,false,true);poll(at+951,false,true);
    poll(at+1200,false,false);poll(at+1251,false,false);
+   assert(shown==int(118+n) && totalDailyCars==117);
  }
  assert(shown==217);
- drainLivePassages();assert(totalDailyCars==217);
+ drainLivePassages();assert(totalDailyCars==217 && liveDisplayCount(totalDailyCars)==217);
+ assert(beamCaptureDropped()==0);
+ // Settings received while accounting is held apply to both cursors in order.
+ const unsigned base=ticks+2000;
+ captureWaitSetting(2000);
+ poll(base,true,false);poll(base+210,true,true);poll(base+900,false,true);poll(base+1200,false,false);poll(base+1260,false,false);
+ captureWaitSetting(500);
+ poll(base+3000,true,false);poll(base+3210,true,true);poll(base+3900,false,true);poll(base+4200,false,false);poll(base+4260,false,false);
+ drainLivePassages();assert(totalDailyCars==218 && shown==218);
 #else
  // Raw A->B 229 ms; A->B-clear 1626 ms (the camera's 117->118 car).
  // Foreground consumption is stopped throughout both crossings.
@@ -136,7 +167,7 @@ int main(){
 ''')
             exe = p / 'test'
             subprocess.run(['g++', '-std=c++11', '-Wall', '-Wextra', '-Werror',
-                            *(['-DSTALL_PROBE'] if stall_probe else []),
+                            *(['-DSTALL_PROBE', f'-DSPACING={spacing}'] if stall_probe else []),
                             '-I'+str(p), '-I'+str(ROOT/'include'), str(p/'test.cpp'), '-o', str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
 

@@ -25,6 +25,7 @@ using portMUX_TYPE=int;
 bool livePassageStartFailed(){return false;}
 bool livePassagesEnabled(){return false;}
 void resetLivePassageAfterLoss(){}
+void resetAccountingPassageAfterLoss(){}
 int isrFlags=0;
 int gpio_install_isr_service(int flags){isrFlags=flags;return 0;}
 int gpio_set_intr_type(int,int){return 0;}

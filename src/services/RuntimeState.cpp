@@ -69,7 +69,7 @@ const int line5 = 42;
 const int line6 = 50;
 const int line7 = 53;
 WiFiMulti wifiMulti;
-WiFiClient espCarCounter;
+traffic::MqttSocket espCarCounter;
 uint16_t connectTimeOutPerAP=5000;
 PubSubClient mqtt_client(espCarCounter);
 unsigned long lastMsg = 0;

@@ -70,11 +70,16 @@ template<class Store> class JournalStore {
     unsigned latestCountsBank=2;
     uint32_t pending=0,correctionEpoch=0;
     uint32_t cursorAfter=0,cursorSlot=0,cursorGeneration=0;unsigned cursorBank=0;
+    // A retirement starts only after verification and a committed receipt. Keep
+    // its physical progress independent of the current SD card and window.
+    int retiringBank = -1;
+    uint32_t eraseOffset = 0;
+    static constexpr uint32_t sectorBytes = 4096;
     bool ready=false;
     JournalHealth status=JournalHealth::NotOpened;
-    bool readBankErased(unsigned b,uint32_t start) {
+    bool readBankErased(unsigned b,uint32_t start,uint32_t end=journalBankBytes) {
         uint8_t buffer[256];
-        for(uint32_t p=start;p<journalBankBytes;p+=sizeof(buffer)) {
+        for(uint32_t p=start;p<end;p+=sizeof(buffer)) {
             if(!store.read(b*journalBankBytes+p,buffer,sizeof(buffer))) {status=JournalHealth::ReadFailed;return false;}
             if(!journalErased(buffer,sizeof(buffer))) {status=JournalHealth::ForeignData;return false;}
         }
@@ -167,6 +172,7 @@ public:
         if(!firstSequence[1])return firstSequence[0];
         return firstSequence[0]<firstSequence[1]?firstSequence[0]:firstSequence[1];
     }
+    bool retiring() const { return retiringBank >= 0; }
     uint32_t bankLastSequence(unsigned bank)const{return bank<2?lastSequence[bank]:0;}
     const JournalRecord* latest()const{return latestSequence?&latestRecord:nullptr;}
     const CountRecord* snapshot()const{return latestCounts.date?&latestCounts:nullptr;}
@@ -178,7 +184,7 @@ public:
         if(!ready)return false;
         unsigned b=2;
         for(unsigned candidate=0;candidate<2;++candidate)
-            if(lastSequence[candidate]>after && (b==2 || firstSequence[candidate]<firstSequence[b]))b=candidate;
+            if(static_cast<int>(candidate)!=retiringBank && lastSequence[candidate]>after && (b==2 || firstSequence[candidate]<firstSequence[b]))b=candidate;
         if(b==2)return false;
         uint32_t start=cursorAfter==after && cursorBank==b && cursorGeneration==firstSequence[b]?cursorSlot:0;
         for(uint32_t i=start;i<nextSlot[b];++i) {
@@ -198,6 +204,7 @@ public:
     // Caller must verify DATA partition, both OTA slots, nonoverlap, unencrypted
     // partition, and >=1 MiB before allowing ANY access. Runtime adapter enforces it.
     bool open(bool approvedLayout) {
+        retiringBank=-1;eraseOffset=0;
         ready=false;status=JournalHealth::NotOpened;latestSequence=0;latestRecord={};latestCounts={};latestCountsBank=2;pending=0;correctionEpoch=0;
         bankReady[0]=bankReady[1]=false;nextSlot[0]=nextSlot[1]=0;cursorAfter=cursorSlot=cursorGeneration=0;
         firstSequence[0]=firstSequence[1]=lastSequence[0]=lastSequence[1]=0;
@@ -249,7 +256,7 @@ public:
     // use the sequence as an immutable identity and verify the entire record.
     // Replaying after reboot is then idempotent; this engine never edits totals.
     template<class Archive> bool replay(Archive& archive) {
-        if(!ready)return false;
+        if(!ready || retiringBank>=0)return false;
         unsigned oldest=firstSequence[1] && (!firstSequence[0] || firstSequence[1]<firstSequence[0])?1:0;
         for(unsigned step=0;step<2;++step) {
             unsigned b=(oldest+step)%2;
@@ -277,6 +284,21 @@ public:
     template<class Archive> bool reclaimStep(unsigned b,Archive& archive,ReclaimProgress& progress) {
         if(!ready || b>1 || !lastSequence[b] || lastSequence[1-b]!=latestSequence ||
            latestCountsBank!=1-b)return false;
+        if (retiringBank >= 0) {
+            if (static_cast<int>(b) != retiringBank) return false;
+            // Release the foreground after one aligned sector and its readback.
+            if (!store.erase(b * journalBankBytes + eraseOffset, sectorBytes)) {
+                status=JournalHealth::WriteFailed;ready=false;return false;
+            }
+            if (!readBankErased(b, eraseOffset, eraseOffset + sectorBytes)) {
+                ready=false;return false;
+            }
+            eraseOffset += sectorBytes;
+            if (eraseOffset < journalBankBytes) return false;
+            bankReady[b]=false;nextSlot[b]=firstSequence[b]=lastSequence[b]=0;
+            retiringBank=-1;eraseOffset=0;status=JournalHealth::Ready;
+            return true;
+        }
         if(progress.generation!=lastSequence[b]){
             progress.generation=lastSequence[b];progress.slot=0;
         }
@@ -287,19 +309,16 @@ public:
             ++progress.slot;return false;
         }
         if(!writeReceipt(b)){status=JournalHealth::WriteFailed;ready=false;return false;}
-        if(!store.erase(b*journalBankBytes,journalBankBytes)) {
-            status=JournalHealth::WriteFailed;ready=false;return false;
-        }
-        if(!readBankErased(b,0)){ready=false;return false;}
-        bankReady[b]=false;nextSlot[b]=firstSequence[b]=lastSequence[b]=0;
-        status=JournalHealth::Ready;return true;
+        retiringBank=static_cast<int>(b);eraseOffset=0;
+        return false;
     }
     template<class Archive> bool reclaim(unsigned b,Archive& archive) {
         ReclaimProgress progress;
         for(;;){
-            uint32_t before=progress.slot;
+            uint32_t before=progress.slot, offset=eraseOffset;
+            int previousBank=retiringBank;
             if(reclaimStep(b,archive,progress))return true;
-            if(progress.slot==before)return false;
+            if(progress.slot==before && previousBank==retiringBank && offset==eraseOffset)return false;
         }
     }
     JournalAppend append(const JournalEvent& event,const CountRecord& counts) {

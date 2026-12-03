@@ -23,15 +23,16 @@
   "include/traffic/FileManagerPage.h": "26413beaf78de98d5b0cc998a8e4df8453a206185773a9edf9b9ae8a1cd98007",
   "data/index.html": "7f97af4033d4e6b4d5d45211381885125a0c7e9e922f87a5521070a75abe149b",
   "tests/test_file_manager.py": "d0deb503da05160b8e5e3e00f49425166e1b209556a649ca81b714f7aba8c719",
-  "tests/test_count_recovery.py": "6121ab78e1a7af11103fedb311ef2eed3bed2af1074ccd61431a43f207c4a912",
+  "tests/test_count_recovery.py": "93e337ab33b90d1b556e28511ddeb5f454fd1de571d77cd0f85366be22298c43",
   "src/services/CountPersistence.cpp": "3276bf7cc95e3a8513d8aff7591d267e792877b52c31e60e9e9adac89ef0aefe",
   "include/traffic/CountPersistence.h": "3de0d51961898ccaa771bfb9d021aa3bf29f3563d641d9530dbfc05252943ad6",
   "include/traffic/BeamTimeline.h": "396d78f4e55eecba20ff940852521a0e2bf9a76504cd9e211d3be767fa95d826",
-  "src/services/MqttTransport.cpp": "88bfd15dd823e90e4894274fc578bcda5f0ecc31f5bd2834b4f7c1504abbc87c",
   "tests/test_hourly_contract.py": "d6bcba26f3a6e02f00e5f94aaebacd363b233f3c72acbb9a4d96e9ecfff6c57e",
-  "src/services/BeamCapture.cpp": "fd5cdce9d411a1153828b12cff05e689cfbe2163086510c859a0e15987072d69",
-  "tests/test_beam_capture_runtime.py": "19a7134c95bac0cecc0748074511290c41a0f5d9611d694407cedba0302dccfb",
+  "src/services/BeamCapture.cpp": "c12c7f085dc3feb35c945f175cde55d223b57709bbaf8aa97fdbc53aff48b9e9",
+  "tests/test_beam_capture_runtime.py": "7a18b10a3b8034683a3386877ca19cc3f39d7153f0b7e93f2e9a46bfded2195b",
   "tests/test_sd_display.py": "3978dd8c6e00152aa1f293d9f7d5eb267ffb7d21eeb4644ffd3d3427e1bd4b21",
-  "src/services/LivePassage.cpp": "ef83922c8610bad06213fcfd6c9d657475d712038e966041c399c55a3bc465b0",
-  "include/traffic/LivePassage.h": "ca974e117d3e423170fbe490dd1bcd6e13e6d235c3eae8d164f7ddc544c98d20"
+  "src/services/LivePassage.cpp": "dbc9a21696357c0832a11882d57e357931a4ff15631bdd33447f7183d16fefdb",
+  "include/traffic/LivePassage.h": "90983d6780b8b6cf847323424d86a1bbb991d928d8d9e0db12576ea50708bc05",
+  "include/traffic/BeamCapture.h": "c98fb11d5916960e03319551685f4d42ee4795a2b664bd0998296873c81a8440",
+  "include/traffic/DisplayService.h": "cf667652b42f6688d5e61481083da83e4a0c99184810d7838fbcede3a633e8bd"
 }

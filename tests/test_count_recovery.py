@@ -117,6 +117,7 @@ int main() {
     assert(disk[logPath].compare(0,seasonHistory.size(),seasonHistory)==0);
     auto appended=disk[logPath].substr(seasonHistory.size());
     assert(!appended.empty() && appended.back()=='\n' && appended.find('\n')==appended.size()-1);
+    assert(appended==std::string("2026-11-04 17:10:00, 100, 1, 50, 1000\r\n"));
     showTime=false;
     countTheCar();
     assert(totalDailyCars==2 && totalShowCars==show+1 && officialDailyPassages()==1);

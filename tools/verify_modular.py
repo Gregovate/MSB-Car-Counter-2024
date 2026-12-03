@@ -88,6 +88,10 @@ def main():
     if migrated!=1 or not re.search(r'extern\s+SeasonFolder\s+seasonFolder\s*;',
                                     (root/'include/traffic/RuntimeState.h').read_text(encoding="utf-8")):
         raise SystemExit('FAIL: expected shared bounded season-folder declaration')
+    # Only the MQTT socket implementation changed. Keep its single device
+    # identity, PubSubClient construction and every initializer pinned.
+    expected_state = re.sub(r'\bWiFiClient (esp(?:Car|Gate)Counter)\s*;',
+                            r'traffic :: MqttSocket \1 ;', expected_state)
     if tokens(state) != tokens(expected_state):
         raise SystemExit('FAIL: state initialization values or ordering changed')
     state_header = mask_comments((root / 'include/traffic/RuntimeState.h').read_text(encoding="utf-8"))
