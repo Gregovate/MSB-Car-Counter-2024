@@ -178,3 +178,13 @@ Preserve the exported totals of **722 entries and 724 exits**. The last entrance
 Car .31 and Gate .24 implement the date-matched cutover, show-only production recording, dated occupancy and weather-closure day adjustment. The release notes describe storage recovery, report evidence and field acceptance.
 
 At 11:26 AM Central on November 24, the devices reported Car `25.12.03.2-modular-test.31` and Gate `25.12.28.0-modular-test.24`. Both reported `productionSession=TEST`, the November 22 test calendar, journal and archive health OK, and zero dropped beam edges. Car reported one unassigned recovery event, Gate zero. This establishes the installed test baseline. Friday production acceptance is pending.
+
+## Passage logging and storage workload (December 3 operator clarification)
+
+The primary job is to count vehicles. Preserve December 2025 beam and arch timing, prompt OLED and MQTT count updates, counting through network outages, the existing recording windows and reset schedules, and accurate hourly, daily and season totals.
+
+EnterLog.csv on Car and ExitLog.csv on Gate are seasonal traffic-analysis logs with one row per recorded passage. Each can grow well beyond 20,000 rows. Append the passage once. Counting the next vehicle must never require reading, sorting, verifying or rewriting the accumulated log. ShowSummary.csv and ShowSummaryBuckets.csv accumulate roughly forty nightly rows. Preserve the official buckets independently from live daily totals.
+
+Keep season-wide analysis on the laptop or reporting system. Existing downloads, diagnostics, SD retries and journal maintenance must yield to counting. A scheduled maintenance window alone does not guarantee a bounded delay. A refactor preserves these priorities and does not introduce new storage workflows without operator agreement.
+
+Candidate source review: both passage handlers open the seasonal log for append and close it synchronously. Gate also calls count-state persistence and daily/show exports in its counting path. Car queues summary exports and performs immediate count-state persistence if flash commit fails. The candidate defers routine journal archive and bank reclamation to 00:00–05:59 local. Installed timing with large files remains unverified. Exercise back-to-back vehicles with logs well above 20,000 rows, slow or unavailable SD, and a concurrent existing download. Compare recorded passages, buckets, beam service intervals and live feedback against the baseline.
