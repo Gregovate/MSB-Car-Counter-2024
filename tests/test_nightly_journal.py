@@ -44,6 +44,8 @@ struct {unsigned floor=0;} session;
 const char* storeHealth(){return "OK";} bool productionBlocked(){return false;}
 int recordingYear(){return 2026;} bool countsReady(){return true;}
 const char* root(){return "GC";} unsigned millis(){return ticks+=101;}
+bool productionActive(){return false;}
+void serviceCleanNight(){}
 METHOD
 // Drive the actual night worker after an append first reports a full journal.
 int exerciseFullJournal() {

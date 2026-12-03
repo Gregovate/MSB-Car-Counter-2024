@@ -123,7 +123,7 @@ template<class Store> class JournalStore {
         return false;
     }
     bool recoverErases() {
-        // A committed receipt proves that every victim record was archived and
+        // A committed receipt proves that the victim was approved for release and
         // a newer count snapshot was retained before erase began. Only that
         // exact older generation may be erased again after interruption.
         for(unsigned victim=0;victim<2;++victim) {
@@ -173,6 +173,7 @@ public:
         return firstSequence[0]<firstSequence[1]?firstSequence[0]:firstSequence[1];
     }
     bool retiring() const { return retiringBank >= 0; }
+    uint32_t bankFirstSequence(unsigned bank)const{return bank<2?firstSequence[bank]:0;}
     uint32_t bankLastSequence(unsigned bank)const{return bank<2?lastSequence[bank]:0;}
     const JournalRecord* latest()const{return latestSequence?&latestRecord:nullptr;}
     const CountRecord* snapshot()const{return latestCounts.date?&latestCounts:nullptr;}
@@ -284,21 +285,7 @@ public:
     template<class Archive> bool reclaimStep(unsigned b,Archive& archive,ReclaimProgress& progress) {
         if(!ready || b>1 || !lastSequence[b] || lastSequence[1-b]!=latestSequence ||
            latestCountsBank!=1-b)return false;
-        if (retiringBank >= 0) {
-            if (static_cast<int>(b) != retiringBank) return false;
-            // Release the foreground after one aligned sector and its readback.
-            if (!store.erase(b * journalBankBytes + eraseOffset, sectorBytes)) {
-                status=JournalHealth::WriteFailed;ready=false;return false;
-            }
-            if (!readBankErased(b, eraseOffset, eraseOffset + sectorBytes)) {
-                ready=false;return false;
-            }
-            eraseOffset += sectorBytes;
-            if (eraseOffset < journalBankBytes) return false;
-            bankReady[b]=false;nextSlot[b]=firstSequence[b]=lastSequence[b]=0;
-            retiringBank=-1;eraseOffset=0;status=JournalHealth::Ready;
-            return true;
-        }
+        if (retiringBank >= 0) return finishRetirement(b);
         if(progress.generation!=lastSequence[b]){
             progress.generation=lastSequence[b];progress.slot=0;
         }
@@ -308,9 +295,16 @@ public:
             if(r.commit==journalCommit && (!validJournalRecord(r) || !archive.isVerified(r)))return false;
             ++progress.slot;return false;
         }
-        if(!writeReceipt(b)){status=JournalHealth::WriteFailed;ready=false;return false;}
-        retiringBank=static_cast<int>(b);eraseOffset=0;
-        return false;
+        return finishRetirement(b);
+    }
+    // A closed healthy day supplies an inclusive sequence interval. Both ends
+    // of the *entire* victim generation must be covered. The other bank must
+    // independently own the latest journal record and durable count snapshot.
+    bool releaseCleanBankStep(unsigned b,uint32_t first,uint32_t through) {
+        if(!ready || b>1 || !first || !firstSequence[b] || firstSequence[b]<first ||
+           lastSequence[b]>through || lastSequence[1-b]!=latestSequence || latestCountsBank!=1-b)
+            return false;
+        return finishRetirement(b);
     }
     template<class Archive> bool reclaim(unsigned b,Archive& archive) {
         ReclaimProgress progress;
@@ -345,6 +339,26 @@ public:
         return appendTo(empty,event,latestCounts)==JournalAppend::Durable;
     }
 private:
+    bool finishRetirement(unsigned b) {
+        if (retiringBank >= 0) {
+            if (static_cast<int>(b) != retiringBank) return false;
+            // Release the foreground after one aligned sector and its readback.
+            if (!store.erase(b * journalBankBytes + eraseOffset, sectorBytes)) {
+                status=JournalHealth::WriteFailed;ready=false;return false;
+            }
+            if (!readBankErased(b, eraseOffset, eraseOffset + sectorBytes)) {
+                ready=false;return false;
+            }
+            eraseOffset += sectorBytes;
+            if (eraseOffset < journalBankBytes) return false;
+            bankReady[b]=false;nextSlot[b]=firstSequence[b]=lastSequence[b]=0;
+            retiringBank=-1;eraseOffset=0;status=JournalHealth::Ready;
+            return true;
+        }
+        if(!writeReceipt(b)){status=JournalHealth::WriteFailed;ready=false;return false;}
+        retiringBank=static_cast<int>(b);eraseOffset=0;
+        return false;
+    }
     JournalAppend appendTo(unsigned b,const JournalEvent& event,const CountRecord& counts){
         if(!ready)return JournalAppend::NotReady;
         if((!validCountRecord(counts) && !(event.kind==2 && memcmp(&counts,&zeroCountRecord(),sizeof(counts))==0)) || latestSequence==UINT32_MAX){status=JournalHealth::Corrupt;ready=false;return JournalAppend::Failed;}

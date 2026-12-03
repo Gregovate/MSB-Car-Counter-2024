@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 class DeferredHourlyCsv(unittest.TestCase):
     def test_event_during_write_and_failed_verification(self):
         harness = r"""
+#define TEST_HOURLY_BUSY
+bool hourlyCsvBusy();
 #define main count_service_scenarios
 #define saveHourlyCounts stubHourlyCounts
 #include "count_recovery_test.cpp"

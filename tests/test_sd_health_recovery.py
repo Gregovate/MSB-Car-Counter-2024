@@ -31,6 +31,8 @@ int recordingYear(){return 2026;}
 void ensureSeasonFolderExists(){++folders;}void ensureSeasonFolderExists(int){++folders;}
 void recordingRemove(const char*){contents="";}
 void publishMQTT(const char*t,const char*s,bool=false){if(std::string(t).find("status")!=std::string::npos)status=s;}
+void noteStorageIncident(const char*){}
+const char* storageCardHealth(const char* p){return p;}
 '''+body+r'''
 int main(){
  checkSdHealth();assert(!sdAvailable && mounts==1 && folders==0);

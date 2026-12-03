@@ -118,6 +118,9 @@ void callback(char* topic, byte* payload, unsigned int length) {
     char message[181];memcpy(message,payload,length);message[length]='\0';
     if (strlen(message)!=length) return;
     if (handlePassageDebugCommand(topic,message)) return;
+    if (String(topic)==String(topic_base_path)+"/Config/ackStorageRecovery") {
+        acknowledgeStorageRecovery(message); return;
+    }
     if (handleOperatingCommand(topic,message)) return;
     String command(topic);
     if(command==String(topic_base_path)+"/Config/resetDaysRunning") {

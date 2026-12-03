@@ -90,6 +90,8 @@ global.fetch=async(url)=>({ok:true,text:async()=>url==='/storageStatus'?JSON.str
   checks=r'''
 setImmediate(async()=>{assert.equal(elements.title.textContent,'Gate Counter File Manager');assert.equal(elements.directory.value,'/GC/2026');assert.equal(elements.health.children.length,10);assert.equal(elements.files.textContent,'SD OFFLINE');assert(elements.health.children[0].className.includes('bad'));
  for (const [state, expectedClass, expectedText] of [
+   ['IDLE', 'metric good', 'Idle'],
+   ['SD_RECOVERY_REQUIRED', 'metric bad', 'Inspect SD — records held'],
    ['DEFERRED_UNTIL_MIDNIGHT', 'metric', 'Scheduled for midnight'],
    ['NOT_ATTEMPTED', 'metric', 'Awaiting first check'],
    ['ARCHIVING_BEFORE_SHOW', 'metric', 'Archiving before show'],
@@ -101,7 +103,7 @@ setImmediate(async()=>{assert.equal(elements.title.textContent,'Gate Counter Fil
  ]) {
    archiveState = state;
    await status();
-   const tile = elements.health.children.find(item => item.textContent === 'SD journal archive');
+   const tile = elements.health.children.find(item => item.textContent === 'Journal maintenance');
    assert.equal(tile.className, expectedClass, state);
    assert.equal(tile.valueNode.textContent, expectedText, state);
  }

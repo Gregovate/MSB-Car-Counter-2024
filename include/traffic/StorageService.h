@@ -14,6 +14,7 @@ void saveDailyTotal();
 void saveShowTotal();
 void saveDayOfMonth();
 void saveDaysRunning();
+bool hourlyCsvBusy();
 void saveHourlyCounts();
 void saveDailyShowSummary();
 void getSavedValuesOnReboot();

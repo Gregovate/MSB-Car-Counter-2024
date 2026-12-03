@@ -5,6 +5,7 @@
 void checkSdHealth() {
     if (SD.cardType()==CARD_NONE) {
         sdAvailable=false;
+        noteStorageIncident("SD_OFFLINE");
         // Never remount the filesystem under an outstanding archive write.
         if (journalArchiveBusy()) return;
         // One bounded mount attempt on the existing health timer. Do not end a
@@ -14,10 +15,10 @@ void checkSdHealth() {
             publishMQTT(MQTT_PUB_SD_HEALTH, "OFFLINE", true);
             return;
         }
-        if(!productionCardMatches()){sdAvailable=false;return;}
+        if(!productionCardMatches()){sdAvailable=false;noteStorageIncident("SD_CARD_MISMATCH");return;}
         ensureSeasonFolderExists(); // Never replaces already restored live totals.
     }
-    if(!productionCardMatches()){sdAvailable=false;return;}
+    if(!productionCardMatches()){sdAvailable=false;noteStorageIncident("SD_CARD_MISMATCH");return;}
     File test=recordingOpen("/_sd_test.tmp",FILE_WRITE);
     size_t written=test ? test.print("1") : 0;
     test.flush(); test.close();
@@ -25,7 +26,8 @@ void checkSdHealth() {
     bool ok=written==1 && check && check.size()==1 && check.read()=='1';
     check.close();
     sdAvailable=ok;
-    publishMQTT(MQTT_PUB_SD_HEALTH, ok ? "OK" : "WRITE_VERIFY_FAIL", true);
+    if (!ok) noteStorageIncident("WRITE_VERIFY_FAIL");
+    publishMQTT(MQTT_PUB_SD_HEALTH, storageCardHealth(ok ? "OK" : "WRITE_VERIFY_FAIL"), true);
     if (ok) {
         recordingRemove("/_sd_test.tmp");
         char status[48];snprintf(status,sizeof(status),"OK_%lluMB",(unsigned long long)(SD.totalBytes()/(1024ULL*1024ULL)));
@@ -344,7 +346,9 @@ void saveDailyTotal() {
         const size_t written=myFile.print(totalDailyCars);
         myFile.close();
         if (written==String(totalDailyCars).length()) dailyExportPending=false;
+        else noteStorageIncident("DAILY_TOTAL_WRITE_FAILED");
     } else {
+        noteStorageIncident("DAILY_TOTAL_WRITE_FAILED");
         Serial.print(F("SD Card: Cannot open the file: "));
         Serial.println(fullPath);
         publishMQTT(MQTT_DEBUG_LOG,
@@ -376,6 +380,7 @@ void saveShowTotal() {
     // ---- OPEN ----
     myFile = recordingOpen(fullPath, FILE_WRITE);  // overwrite, same as before
     if (!myFile) {
+        noteStorageIncident("SEASON_TOTAL_WRITE_FAILED");
         Serial.print(F("SD Card: Cannot open the file: "));
         Serial.println(fullPath);
 
@@ -398,6 +403,7 @@ void saveShowTotal() {
     if (n == String(totalShowCars).length()) {
         showExportPending=false;
     } else {
+        noteStorageIncident("SEASON_TOTAL_WRITE_FAILED");
         publishMQTT(MQTT_DEBUG_LOG,
             String("SD FAIL saveShowTotal short write: ") + fullPath, false);
 
@@ -615,6 +621,7 @@ void createAndInitializeHourlyFile(const String &fileName) {
 }
 
 void initSDCard() {
+    beginSDMonitoring();
     sdAvailable = false;  // pessimistic default
 
     // ---- SD MOUNT RETRY ----
@@ -631,6 +638,7 @@ void initSDCard() {
     }
 
     if (!mountedOK) {
+        noteStorageIncident("SD_OFFLINE");
         Serial.println("Card Mount Failed");
 
         // OLED quick indicator
@@ -651,6 +659,7 @@ void initSDCard() {
 
     uint8_t cardType = SD.cardType();
     if (cardType == CARD_NONE) {
+        noteStorageIncident("SD_OFFLINE");
         Serial.println("No SD card attached");
         publishMQTT(MQTT_PUB_SD_STATUS, "FAIL_NO_CARD", true);
         publishMQTT(MQTT_PUB_SD_HEALTH, "OFFLINE", true);
@@ -664,7 +673,7 @@ void initSDCard() {
     uint64_t cardSizeMB = SD.totalBytes() / (1024ULL * 1024ULL);
     Serial.printf("SD Card Size: %lluMB\n", cardSizeMB);
 
-    if(!productionCardMatches()){sdAvailable=false;return;}
+    if(!productionCardMatches()){sdAvailable=false;noteStorageIncident("SD_CARD_MISMATCH");return;}
     loadRecordingCalendarFromSD();
 
     // ---- Validate critical folders/files ----

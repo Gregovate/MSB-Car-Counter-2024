@@ -222,6 +222,7 @@ bool writeOfficialSummaries() {
     bool a=upsertSummary(summaryPath("ShowSummary.csv"),false,date,cumulative);
     bool b=upsertSummary(summaryPath("ShowSummaryBuckets.csv"),true,date,buckets);
     summaryHealth=a && b ? "OK":"WRITE_FAILED_RETRY";
+    if (!a || !b) noteStorageIncident("SUMMARY_WRITE_FAILED");
     if(a && b) {
         // HA consumers still receive the original cumulative format, including its optional hour 21.
         char legacy[256],suffix[40]=",";

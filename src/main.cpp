@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.12.03.7-review — Release certified clean days overnight and retain SD failures for inspection.
  * 26.12.03.5-review — Separate arch/display from the accounting cursor; timestamp beam setting changes.
  *                   Bound MQTT socket service, SD archive work and flash retirement; append each CSV row once.
  * 26.12.03.3 — Let the archive worker safely reclaim a full journal after a refused append.
@@ -178,7 +179,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.12.03.5-review";
+const char FWVersion[] = "26.12.03.7-review";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"

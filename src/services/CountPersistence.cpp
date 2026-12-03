@@ -51,6 +51,10 @@ String countPath(const String& name) {
     return String(seasonFolder)+(name.startsWith("/") ? "" : "/")+name;
 }
 void reportCountFault(const char* fault) {
+    if (!strcmp(fault,"OK_FLASH_SD_PENDING") || !strcmp(fault,"SAVE_FAILED_OPEN") ||
+        !strcmp(fault,"SAVE_FAILED_VERIFY") || !strcmp(fault,"SAVE_FAILED_FLASH_AND_SD") ||
+        !strcmp(fault,"CLOSED_DAY_SAVE_FAILED_KEEP_CHECKPOINT"))
+        noteStorageIncident("COUNT_CHECKPOINT_WRITE_FAILED");
     if (strcmp(countFault,fault)!=0) {
         Serial.printf("Count persistence: %s\n",fault);
         publishMQTT(MQTT_DEBUG_LOG,String("Count persistence: ")+fault);
@@ -169,6 +173,7 @@ void noteFreshCountFolder() {
 void reportHourlyExportStatus(const char* status) {
     // Latch current health separately from the offline event queue. Both devices
     // repeat this value after connection; no old count messages are replayed.
+    if (strstr(status,"FAILED") || strstr(status,"KEEP_FILE")) noteStorageIncident("HOURLY_EXPORT_FAILED");
     hourlyExportHealth=status;
     publishMQTT((String(topic_base_path)+"/System/hourlyExport").c_str(),hourlyExportHealth,true);
 }
@@ -323,6 +328,17 @@ bool checkpointCountState(bool exportSD) {
     return true;
 }
 
+// The rollover writes an independently readable SD checkpoint. On recovery
+// it may legitimately be newer than the flash snapshot of a full bank.
+bool verifyCurrentSDCheckpoint() {
+    traffic::CountRecord stored{};
+    if (!countsReady() || !sdAvailable || countSlot<0 || !sdCheckpointKnown ||
+        savedCounts.date!=countDate || savedCounts.daily!=static_cast<uint32_t>(totalDailyCars) ||
+        savedCounts.show!=static_cast<uint32_t>(totalShowCars)) return false;
+    if (readCountRecord(countSlot,stored) && !memcmp(&stored,&savedCounts,sizeof(stored))) return true;
+    return readCountRecord(1-countSlot,stored) && !memcmp(&stored,&savedCounts,sizeof(stored));
+}
+
 bool persistCountState(){return checkpointCountState(true);}
 bool commitCountJournal(){return checkpointCountState(false);}
 
@@ -342,6 +358,11 @@ void serviceCountState(bool allowPeriodicCheckpoint) {
     uint32_t today=countToday();
     if (!today || today<countDate) { reportCountFault("CLOCK_INVALID_OR_BACKWARD"); return; }
     if (today>countDate) {
+        const uint32_t closingDate = countDate;
+        bool hadOfficial = false;
+        for (auto bucket : officialHourly) if (bucket) hadOfficial = true;
+        const bool outputsComplete = officialCountsComplete && !pendingVehicles &&
+            (!hadOfficial || (flagDailyShowSummarySaved && hourlyExportHealth=="OK" && !hourlyCsvBusy()));
         if (today/10000==countDate/10000) {
             // Archive the exact closed day before either alternating checkpoint
             // can be replaced. Failed archive blocks new checkpoints, not sensing.
@@ -364,7 +385,9 @@ void serviceCountState(bool allowPeriodicCheckpoint) {
         flagDaysRunningReset=false;
         daysRunning=recordingDaysRunning();
         dayOfMonth=lastDayOfMonth=today%100;
-        persistCountState();
+        const bool saved = persistCountState();
+        if (productionActive() && closingDate/10000==today/10000)
+            sealCleanJournalDay(closingDate, saved && outputsComplete && !strcmp(countFault,"OK"));
         saveDailyTotal(); saveShowTotal(); saveDayOfMonth();
     }
     static unsigned long lastRetry=0;

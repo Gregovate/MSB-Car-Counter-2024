@@ -17,6 +17,13 @@ struct JournalCatchUp {
 };
 void serviceTrafficJournal(const JournalCatchUp* catchUp = nullptr);
 void publishTrafficJournalHealth();
+void beginSDMonitoring();
+void observePassageAppend(uint32_t date,uint32_t end,const char* row,size_t length);
+void noteStorageIncident(const char* reason);
+const char* storageCardHealth(const char* probe);
+void sealCleanJournalDay(uint32_t date, bool outputsComplete);
+bool acknowledgeStorageRecovery(const char* token);
+
 bool journalArchiveBusy();
 const char* trafficJournalHealth();
 bool trafficJournalDurable();

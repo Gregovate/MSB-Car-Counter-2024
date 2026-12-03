@@ -92,8 +92,15 @@ void countTheCar() {
     File log = sdAvailable ? recordingOpen(String(seasonFolder) + fileName6, FILE_APPEND) : File();
     const bool complete = log && length > 0 && size_t(length) < sizeof(row) &&
         log.write(reinterpret_cast<const uint8_t*>(row), size_t(length)) == size_t(length);
+    if (complete && productionActive()) {
+        const uint32_t date=now.year()*10000UL+now.month()*100UL+now.day();
+        observePassageAppend(date,log.position(),row,static_cast<size_t>(length));
+    }
     log.close();
-    if (!complete) Serial.println(F("SD passage log append failed"));
+    if (!complete) {
+        Serial.println(F("SD passage log append failed"));
+        noteStorageIncident("PASSAGE_APPEND_FAILED");
+    }
 }
 
 namespace {
