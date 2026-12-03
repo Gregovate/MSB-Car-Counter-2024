@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.12.02.1 — Archive and reclaim the flash journal only from midnight to 6 AM local time.
  * 26.12.01.3 — Publish accepted entrances before flash and retry failed live count writes; send one reconnect heartbeat.
  * 26.12.01.2 — Publish current debounced beam levels and support journaled dailyAdd,1.
  * 26.11.30.7 — Live passage GPIO and OLED feedback independent of archival processing.
@@ -172,7 +173,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.12.01.3";
+const char FWVersion[] = "26.12.02.1";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"

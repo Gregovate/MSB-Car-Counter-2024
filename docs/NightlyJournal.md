@@ -1,0 +1,7 @@
+# Production journal maintenance
+
+Record each accepted passage in flash as it happens. Routine SD archive copying, verification and bank reclamation start only during 00:00–05:59 local RTC time, with a valid clock, restored count baseline and available SD. Outside that window the archive status reports DEFERRED_UNTIL_MIDNIGHT. Historical journal-based web reports can lag until the overnight run. The live retained count topics and normal passage CSV logs continue on their existing schedules.
+
+A healthy empty journal has 3,250 slots across two banks. Vehicles, resets, corrections and checkpoints consume records. At night the worker archives one record per service pass, then verifies at most one victim-bank archive per pass. It preserves one recovery checkpoint before retiring the last batch, including its count snapshot and carried pending and correction state. A completed quiet-night run can leave 3,249 free slots. A write or verification failure preserves the outstanding records for retry. More traffic, incomplete maintenance, or an unavailable SD can reduce the following night's headroom. The operator can check System/journalHealth, System/journalArchive and System/journalFreeRecords before opening.
+
+Existing corrupt journals still require separate recovery. This schedule does not format flash or delete the SD archive. First-time test-to-production cutover is a separate explicit baseline workflow.

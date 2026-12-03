@@ -84,26 +84,48 @@ void publishTrafficJournalHealth() {
     publishBeamCaptureHealth();
 }
 void serviceTrafficJournal() {
+    static decltype(journal)::ReclaimProgress progress{};
+    static uint32_t checkpointDate=0;
     if (productionBlocked()) return;
     if(!opened){archiveHealth="FLASH_NOT_READY";return;}
-    if(!sdAvailable){archiveHealth="SD_OFFLINE_FLASH_ONLY";return;}
-    if(!countsReady()){archiveHealth="WAITING_FOR_BASELINE";return;}
+    if(!sdAvailable || !countsReady()){
+        progress={};
+        archiveHealth=sdAvailable?"WAITING_FOR_BASELINE":"SD_OFFLINE_FLASH_ONLY";return;
+    }
+    // Both foreground loops already read local time. Avoid extra RTC or SD
+    // traffic during the show. Recheck the actual clock before maintenance.
+    if(currentTimeMinute>=360){
+        progress={};archiveHealth="DEFERRED_UNTIL_MIDNIGHT";return;
+    }
     if(millis()-lastArchiveMs<100)return;
     lastArchiveMs=millis();
-    traffic::JournalRecord record{};
-    if(!journal.readAfter(archivedThrough,record)){health=storeHealth();return;}
-    traffic::SdJournalArchive<fs::SDFS> archive(SD,recordingYear(),root(),session.floor);
-    if(!archive.storeVerified(record)){archiveHealth="SD_WRITE_VERIFY_FAILED_RETRY";return;}
-    archivedThrough=record.sequence;archiveHealth="OK";
-    // Reserve bank reuse for verified archives only. Retain the newest snapshot.
-    if(journal.availableSlots()<traffic::journalSlots/2) {
-        // Do not rescan hundreds of SD files after EACH backlog record. The
-        // cursor is only a scheduling gate; reclaim still independently verifies
-        // every record before committing an erase receipt.
-        for(unsigned bank=0;bank<2;++bank)
-            if(journal.bankLastSequence(bank) && archivedThrough>=journal.bankLastSequence(bank))journal.reclaim(bank,archive);
-        health=storeHealth();
+    if(!rtcReady || rtc.lostPower()){progress={};archiveHealth="WAITING_FOR_CLOCK";return;}
+    DateTime now=rtc.now();
+    if(!now.isValid() || now.year()!=recordingYear() || now.hour()>=6){
+        progress={};archiveHealth="WAITING_FOR_WINDOW";return;
     }
+    traffic::SdJournalArchive<fs::SDFS> archive(SD,recordingYear(),root(),session.floor);
+    traffic::JournalRecord record{};
+    if(journal.readAfter(archivedThrough,record)){
+        if(!archive.storeVerified(record)){archiveHealth="SD_WRITE_VERIFY_FAILED_RETRY";return;}
+        archivedThrough=record.sequence;archiveHealth="OK";return;
+    }
+    for(unsigned bank=0;bank<2;++bank){
+        const uint32_t last=journal.bankLastSequence(bank);
+        if(!last || last>=journal.sequence() || last>archivedThrough)continue;
+        uint32_t before=progress.slot;
+        if(journal.reclaimStep(bank,archive,progress)){progress={};archiveHealth="OK";}
+        else archiveHealth=before!=progress.slot?"VERIFYING_ARCHIVE":"RECLAIM_PENDING";
+        health=storeHealth();return;
+    }
+    uint32_t date=now.year()*10000UL+now.month()*100+now.day();
+    if(checkpointDate!=date && journal.sequence()==archivedThrough && journal.needsNightlyCheckpoint()){
+        if(!journal.stageNightlyCheckpoint(now.unixtime(),bootId)){
+            health=storeHealth();archiveHealth="CHECKPOINT_FAILED";return;
+        }
+        checkpointDate=date;
+    }
+    archiveHealth="OK";health=storeHealth();
 }
 
 uint32_t journalCorrectionNonce(){initializeTrafficJournal();return opened?journal.correctionNonce():0;}

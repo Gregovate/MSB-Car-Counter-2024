@@ -67,6 +67,7 @@ template<class Store> class JournalStore {
     uint32_t latestSequence=0;
     JournalRecord latestRecord{};
     CountRecord latestCounts{};
+    unsigned latestCountsBank=2;
     uint32_t pending=0,correctionEpoch=0;
     uint32_t cursorAfter=0,cursorSlot=0,cursorGeneration=0;unsigned cursorBank=0;
     bool ready=false;
@@ -189,11 +190,15 @@ public:
         }
         return false;
     }
-    uint32_t availableSlots()const{return 2*journalSlots-nextSlot[0]-nextSlot[1];}
+    uint32_t availableSlots()const{
+        if(lastSequence[0] && lastSequence[1])
+            return journalSlots-nextSlot[lastSequence[1]>lastSequence[0]?1:0];
+        return 2*journalSlots-nextSlot[0]-nextSlot[1];
+    }
     // Caller must verify DATA partition, both OTA slots, nonoverlap, unencrypted
     // partition, and >=1 MiB before allowing ANY access. Runtime adapter enforces it.
     bool open(bool approvedLayout) {
-        ready=false;status=JournalHealth::NotOpened;latestSequence=0;latestRecord={};latestCounts={};pending=0;correctionEpoch=0;
+        ready=false;status=JournalHealth::NotOpened;latestSequence=0;latestRecord={};latestCounts={};latestCountsBank=2;pending=0;correctionEpoch=0;
         bankReady[0]=bankReady[1]=false;nextSlot[0]=nextSlot[1]=0;cursorAfter=cursorSlot=cursorGeneration=0;
         firstSequence[0]=firstSequence[1]=lastSequence[0]=lastSequence[1]=0;
         if(!approvedLayout){status=JournalHealth::LayoutRejected;return false;}
@@ -223,7 +228,11 @@ public:
                 if(!firstSequence[b])firstSequence[b]=r.sequence;
                 lastSequence[b]=r.sequence;
                 if(r.sequence>latestSequence){latestSequence=r.sequence;latestRecord=r;}
-                if(validCountRecord(r.counts) && r.counts.sequence>latestCounts.sequence)latestCounts=r.counts;
+                if(validCountRecord(r.counts) && r.counts.sequence>=latestCounts.sequence) {
+                    if(r.counts.sequence>latestCounts.sequence || r.sequence==latestSequence) {
+                        latestCounts=r.counts;latestCountsBank=b;
+                    }
+                }
                 if(r.schema==2 && r.reserved>pending)pending=r.reserved;
                 if(r.schema==2 && r.event.correctionEpoch>correctionEpoch)correctionEpoch=r.event.correctionEpoch;
                 if(r.event.kind==2 && r.event.beforeDaily>pending)pending=r.event.beforeDaily;
@@ -262,24 +271,21 @@ public:
     // Reclamation is allowed only when the OTHER bank retains the newest
     // durable snapshot, and every committed record in this bank has a byte-exact
     // independently readable archive. A caller-supplied sequence alone is NOT proof.
-    template<class Archive> bool reclaim(unsigned b,Archive& archive) {
-        if(!ready || b>1 || !bankReady[b] || !lastSequence[b] ||
-           lastSequence[b]>=latestSequence || lastSequence[1-b]!=latestSequence)return false;
-        for(uint32_t i=0;i<nextSlot[b];++i) {
-            JournalRecord r{};
-            if(!store.read(b*journalBankBytes+journalHeaderBytes+i*sizeof(r),&r,sizeof(r)))return false;
-            if(journalErased(&r,sizeof(r)) || r.commit!=journalCommit)continue;
-            if(!validJournalRecord(r) || !archive.isVerified(r))return false;
+    struct ReclaimProgress { uint32_t generation=0,slot=0; };
+    // The retained bank owns the recovery snapshot. Verify one archived file
+    // per pass, then commit the existing erase receipt on a separate pass.
+    template<class Archive> bool reclaimStep(unsigned b,Archive& archive,ReclaimProgress& progress) {
+        if(!ready || b>1 || !lastSequence[b] || lastSequence[1-b]!=latestSequence ||
+           latestCountsBank!=1-b)return false;
+        if(progress.generation!=lastSequence[b]){
+            progress.generation=lastSequence[b];progress.slot=0;
         }
-        // Ensure the retained bank also contains the newest COUNT snapshot,
-        // not merely a newer undated event that lacks a baseline.
-        bool keepsCounts=false;
-        for(uint32_t i=0;i<nextSlot[1-b];++i) {
+        if(progress.slot<nextSlot[b]){
             JournalRecord r{};
-            if(!store.read((1-b)*journalBankBytes+journalHeaderBytes+i*sizeof(r),&r,sizeof(r)))return false;
-            if(validJournalRecord(r) && validCountRecord(r.counts) && r.counts.sequence==latestCounts.sequence)keepsCounts=true;
+            if(!store.read(b*journalBankBytes+journalHeaderBytes+progress.slot*sizeof(r),&r,sizeof(r)))return false;
+            if(r.commit==journalCommit && (!validJournalRecord(r) || !archive.isVerified(r)))return false;
+            ++progress.slot;return false;
         }
-        if(!keepsCounts)return false;
         if(!writeReceipt(b)){status=JournalHealth::WriteFailed;ready=false;return false;}
         if(!store.erase(b*journalBankBytes,journalBankBytes)) {
             status=JournalHealth::WriteFailed;ready=false;return false;
@@ -288,10 +294,41 @@ public:
         bankReady[b]=false;nextSlot[b]=firstSequence[b]=lastSequence[b]=0;
         status=JournalHealth::Ready;return true;
     }
+    template<class Archive> bool reclaim(unsigned b,Archive& archive) {
+        ReclaimProgress progress;
+        for(;;){
+            uint32_t before=progress.slot;
+            if(reclaimStep(b,archive,progress))return true;
+            if(progress.slot==before)return false;
+        }
+    }
     JournalAppend append(const JournalEvent& event,const CountRecord& counts) {
         if(!ready)return JournalAppend::NotReady;
+        // Finish the newest bank before switching. Never append to an older
+        // partially used bank: open() requires disjoint sequence ranges.
+        unsigned b=lastSequence[1]>lastSequence[0]?1:0;
+        if(nextSlot[b]>=journalSlots) {
+            if(lastSequence[1-b]){status=JournalHealth::Full;return JournalAppend::Full;}
+            b=1-b;
+        }
+        return appendTo(b,event,counts);
+    }
+    // After all records are archived, retain one count checkpoint in an empty
+    // bank so even a partially filled old bank can be verified and recycled.
+    bool needsNightlyCheckpoint()const {
+        unsigned used=lastSequence[1]>lastSequence[0]?1:0;
+        return ready && latestCounts.date && nextSlot[used]>1 && nextSlot[1-used]==0;
+    }
+    bool stageNightlyCheckpoint(uint32_t epoch,uint32_t bootId){
+        if(!needsNightlyCheckpoint())return false;
+        unsigned empty=lastSequence[1]>lastSequence[0]?0:1;
+        JournalEvent event{};event.kind=3;event.localEpoch=epoch;event.bootId=bootId;
+        return appendTo(empty,event,latestCounts)==JournalAppend::Durable;
+    }
+private:
+    JournalAppend appendTo(unsigned b,const JournalEvent& event,const CountRecord& counts){
+        if(!ready)return JournalAppend::NotReady;
         if((!validCountRecord(counts) && !(event.kind==2 && memcmp(&counts,&zeroCountRecord(),sizeof(counts))==0)) || latestSequence==UINT32_MAX){status=JournalHealth::Corrupt;ready=false;return JournalAppend::Failed;}
-        unsigned b=nextSlot[0]<journalSlots?0:1;
         if(nextSlot[b]>=journalSlots){status=JournalHealth::Full;return JournalAppend::Full;}
         if(!bankReady[b] && !initializeBank(b)){ready=false;return JournalAppend::Failed;}
         JournalRecord r{};r.magic=0x4d53424aU;r.schema=2;r.sequence=latestSequence+1;
@@ -315,7 +352,7 @@ public:
         if(!firstSequence[b])firstSequence[b]=r.sequence;
         lastSequence[b]=r.sequence;
         latestSequence=r.sequence;latestRecord=check;correctionEpoch=r.event.correctionEpoch;
-        if(validCountRecord(counts))latestCounts=counts;
+        if(validCountRecord(counts)){latestCounts=counts;latestCountsBank=b;}
         pending=r.reserved;
         return JournalAppend::Durable;
     }

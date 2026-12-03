@@ -83,10 +83,23 @@ int main(){
  JournalStore<Flash> rotated(f);assert(rotated.open(true));assert(rotated.sequence()==3251);
  assert(rotated.latest()->counts.daily==3251);
  Archive rebuilt;assert(rotated.replay(rebuilt));assert(rebuilt.files.size()==journalSlots+1);
+ // Two busy nights, with archive service completely paused during traffic.
+ Flash nights;JournalStore<Flash> night(nights);assert(night.open(true));Archive sd;
+ for(unsigned day=0;day<2;++day){
+  for(unsigned n=1;n<=1250;++n)assert(night.append(e,counts(day*1250+n))==JournalAppend::Durable);
+  assert(night.replay(sd));assert(night.stageNightlyCheckpoint(1,42));assert(night.replay(sd));
+  const unsigned victim=night.bankLastSequence(0)<night.bankLastSequence(1)?0:1;
+  JournalStore<Flash>::ReclaimProgress progress;
+  while(progress.slot<1250){auto before=progress.slot;assert(!night.reclaimStep(victim,sd,progress));assert(progress.slot==before+1);}
+  while(!night.reclaimStep(victim,sd,progress)){assert(progress.slot<=1251);}
+  assert(night.availableSlots()==2*journalSlots-1);
+  JournalStore<Flash> boot(nights);assert(boot.open(true));assert(boot.snapshot()->daily==(day+1)*1250);
+ }
  // Unknown filesystem bytes, even deep in a blank-looking bank, are protected.
  Flash foreign;foreign.bytes[700000]=0;JournalStore<Flash> protect(foreign);before=foreign.bytes;assert(!protect.open(true));assert(before==foreign.bytes && foreign.writes==0);
  Flash layout;JournalStore<Flash> reject(layout);assert(!reject.open(false) && layout.writes==0);
  Flash corrupt=seed;corrupt.bytes[journalHeaderBytes+64]^=1;JournalStore<Flash> c(corrupt);assert(!c.open(true) && c.health()==JournalHealth::Corrupt);
  Flash unreadable=seed;unreadable.failRead=true;JournalStore<Flash> r(unreadable);assert(!r.open(true) && r.health()==JournalHealth::ReadFailed);
  std::cout<<"PASS: 1300 durable records; 313 power-cut positions; cold reboot; torn-slot recovery; both-bank capacity "<<2*journalSlots<<"; no overwrite; unknown-data protection; corruption/read failure; OTA layout guards; receipt/sector erase power cuts\n";
+ return 0;
 }
