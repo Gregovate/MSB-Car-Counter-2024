@@ -81,13 +81,31 @@ int main(){setupFileManagerRoutes();AsyncWebServerRequest req;
   if not shutil.which('node'):self.skipTest('Node required for UI execution check')
   harness=r'''
 const assert=require('assert');const elements={};
-function element(){return {textContent:'',hidden:false,value:'',appendChild(){},replaceChildren(...v){this.children=v;},style:{setProperty(){}}};}
+function element(){return {textContent:'',hidden:false,value:'',appendChild(child){this.valueNode=child;},replaceChildren(...v){this.children=v;},style:{setProperty(){}}};}
 global.document={documentElement:element(),getElementById(id){return elements[id]||(elements[id]=element());},createElement:element};
 global.setInterval=()=>0;
-global.fetch=async(url)=>({ok:true,text:async()=>url==='/storageStatus'?JSON.stringify({device:'espGateCounter',firmware:'test',seasonFolder:'/GC/2026',sdAvailable:false,countsReady:true,journalHealth:'OK',journalArchive:'SD_OFFLINE_FLASH_ONLY',journalFreeRecords:1200,beamCaptureHealth:'OK',beamCaptureDropped:0,passageDebugSaveFailures:0,daily:3,show:21}):'SD OFFLINE'});
+let archiveState='SD_OFFLINE_FLASH_ONLY';
+global.fetch=async(url)=>({ok:true,text:async()=>url==='/storageStatus'?JSON.stringify({device:'espGateCounter',firmware:'test',seasonFolder:'/GC/2026',sdAvailable:false,countsReady:true,journalHealth:'OK',journalArchive:archiveState,journalFreeRecords:1200,beamCaptureHealth:'OK',beamCaptureDropped:0,passageDebugSaveFailures:0,daily:3,show:21}):'SD OFFLINE'});
 '''
   checks=r'''
-setImmediate(()=>{assert.equal(elements.title.textContent,'Gate Counter File Manager');assert.equal(elements.directory.value,'/GC/2026');assert.equal(elements.health.children.length,10);assert.equal(elements.files.textContent,'SD OFFLINE');assert(elements.health.children[0].className.includes('bad'));});
+setImmediate(async()=>{assert.equal(elements.title.textContent,'Gate Counter File Manager');assert.equal(elements.directory.value,'/GC/2026');assert.equal(elements.health.children.length,10);assert.equal(elements.files.textContent,'SD OFFLINE');assert(elements.health.children[0].className.includes('bad'));
+ for (const [state, expectedClass, expectedText] of [
+   ['DEFERRED_UNTIL_MIDNIGHT', 'metric', 'Scheduled for midnight'],
+   ['NOT_ATTEMPTED', 'metric', 'Awaiting first check'],
+   ['ARCHIVING_BEFORE_SHOW', 'metric', 'Archiving before show'],
+   ['VERIFYING_ARCHIVE', 'metric', 'Verifying archive'],
+   ['OK', 'metric good', 'OK'],
+   ['FLASH_NOT_READY', 'metric bad', 'FLASH_NOT_READY'],
+   ['SD_WRITE_VERIFY_FAILED_RETRY', 'metric bad', 'SD_WRITE_VERIFY_FAILED_RETRY'],
+   ['SD_OFFLINE_FLASH_ONLY', 'metric bad', 'SD_OFFLINE_FLASH_ONLY'],
+ ]) {
+   archiveState = state;
+   await status();
+   const tile = elements.health.children.find(item => item.textContent === 'SD journal archive');
+   assert.equal(tile.className, expectedClass, state);
+   assert.equal(tile.valueNode.textContent, expectedText, state);
+ }
+});
 '''
   with tempfile.TemporaryDirectory() as tmp:
    p=Path(tmp)/'page.js';p.write_text(harness+script+checks)

@@ -83,7 +83,7 @@ void publishTrafficJournalHealth() {
     publishMQTT((base+"productionSession").c_str(),sessionStatus,true);
     publishBeamCaptureHealth();
 }
-void serviceTrafficJournal() {
+void serviceTrafficJournal(const JournalCatchUp* catchUp) {
     static decltype(journal)::ReclaimProgress progress{};
     static uint32_t checkpointDate=0;
     if (productionBlocked()) return;
@@ -92,23 +92,36 @@ void serviceTrafficJournal() {
         progress={};
         archiveHealth=sdAvailable?"WAITING_FOR_BASELINE":"SD_OFFLINE_FLASH_ONLY";return;
     }
-    // Both foreground loops already read local time. Avoid extra RTC or SD
-    // traffic during the show. Recheck the actual clock before maintenance.
-    if(currentTimeMinute>=360){
+    // Retiring the last bank containing this backlog disarms catch-up across reboots.
+    // Ordinary boots pass no override and avoid extra daytime SD or RTC access.
+    const bool backlog = catchUp && journal.oldestRetainedSequence() >= catchUp->firstSequence &&
+        journal.oldestRetainedSequence() <= catchUp->throughSequence &&
+        journal.sequence() >= catchUp->throughSequence && currentTimeMinute < catchUp->stopMinute;
+    if(currentTimeMinute>=360 && !backlog){
         progress={};archiveHealth="DEFERRED_UNTIL_MIDNIGHT";return;
     }
     if(millis()-lastArchiveMs<100)return;
     lastArchiveMs=millis();
     if(!rtcReady || rtc.lostPower()){progress={};archiveHealth="WAITING_FOR_CLOCK";return;}
     DateTime now=rtc.now();
-    if(!now.isValid() || now.year()!=recordingYear() || now.hour()>=6){
+    if(!now.isValid() || now.year()!=recordingYear()){
+        progress={};archiveHealth="WAITING_FOR_CLOCK";return;
+    }
+    const uint32_t date=now.year()*10000UL+now.month()*100UL+now.day();
+    const unsigned minute=now.hour()*60U+now.minute();
+    const bool daytimeCatchUp = backlog && date==catchUp->date && minute<catchUp->stopMinute;
+    if(minute>=360 && !daytimeCatchUp){
         progress={};archiveHealth="WAITING_FOR_WINDOW";return;
     }
     traffic::SdJournalArchive<fs::SDFS> archive(SD,recordingYear(),root(),session.floor);
     traffic::JournalRecord record{};
     if(journal.readAfter(archivedThrough,record)){
         if(!archive.storeVerified(record)){archiveHealth="SD_WRITE_VERIFY_FAILED_RETRY";return;}
-        archivedThrough=record.sequence;archiveHealth="OK";return;
+        archivedThrough=record.sequence;
+        archiveHealth=daytimeCatchUp ? "ARCHIVING_BEFORE_SHOW" : "OK";return;
+    }
+    if(journal.health()!=traffic::JournalHealth::Ready){
+        progress={};health=storeHealth();archiveHealth="FLASH_NOT_READY";return;
     }
     for(unsigned bank=0;bank<2;++bank){
         const uint32_t last=journal.bankLastSequence(bank);
@@ -118,7 +131,6 @@ void serviceTrafficJournal() {
         else archiveHealth=before!=progress.slot?"VERIFYING_ARCHIVE":"RECLAIM_PENDING";
         health=storeHealth();return;
     }
-    uint32_t date=now.year()*10000UL+now.month()*100+now.day();
     if(checkpointDate!=date && journal.sequence()==archivedThrough && journal.needsNightlyCheckpoint()){
         if(!journal.stageNightlyCheckpoint(now.unixtime(),bootId)){
             health=storeHealth();archiveHealth="CHECKPOINT_FAILED";return;

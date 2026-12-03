@@ -11,10 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 class NightlyJournal(unittest.TestCase):
     def test_window_and_interrupted_reclamation(self):
         service = (ROOT / 'src/services/TrafficJournal.cpp').read_text()
-        method = re.search(r'void serviceTrafficJournal\(\).*?^}', service, re.S | re.M)[0]
+        method = re.search(r'void serviceTrafficJournal\([^)]*\).*?^}', service, re.S | re.M)[0]
         fixture = r"""
 #define main journal_store_tests
 #include "journal_store_test.cpp"
+class String;
+#include "traffic/TrafficJournal.h"
 #undef main
 Flash flash; traffic::JournalStore<Flash> journal(flash); Archive sd;
 namespace fs { struct SDFS {}; } fs::SDFS SD;
@@ -27,7 +29,7 @@ unsigned currentTimeMinute=0,minute=0,ticks=0,lastArchiveMs=0,archivedThrough=0,
 bool opened=true,rtcReady=true,sdAvailable=true;
 const char *archiveHealth="",*health="";
 struct DateTime {
-    bool isValid(){return true;} int hour(){return minute/60;} int year(){return 2026;}
+    bool isValid(){return true;} int hour(){return ::minute/60;} int minute(){return ::minute%60;} int year(){return 2026;}
     int month(){return 12;} int day(){return 3;} unsigned unixtime(){return 1796277600;}
 };
 struct { bool lostPower(){return false;} DateTime now(){return {};} } rtc;

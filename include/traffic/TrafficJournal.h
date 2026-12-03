@@ -8,7 +8,14 @@ const traffic::CountRecord* latestTrafficSnapshot();
 bool appendTrafficSnapshot(const traffic::CountRecord& counts);
 bool appendUndatedTraffic(uint32_t pending);
 uint32_t journalPendingVehicles();
-void serviceTrafficJournal();
+// Only a device-specific recovery build may supply a dated backlog to retire.
+struct JournalCatchUp {
+    uint32_t date;
+    unsigned stopMinute;
+    uint32_t firstSequence;
+    uint32_t throughSequence;
+};
+void serviceTrafficJournal(const JournalCatchUp* catchUp = nullptr);
 void publishTrafficJournalHealth();
 const char* trafficJournalHealth();
 bool trafficJournalDurable();
