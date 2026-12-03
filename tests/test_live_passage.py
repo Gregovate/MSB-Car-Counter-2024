@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 import subprocess
 import tempfile
 import unittest
@@ -8,11 +9,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class LivePassageTest(unittest.TestCase):
     def test_outputs_while_accounting_is_stopped(self):
+        self.run_trace()
+
+    def run_trace(self, stall_probe=False):
         with tempfile.TemporaryDirectory() as folder:
             p = Path(folder)
             (p / 'traffic').mkdir()
             (p / 'traffic/Firmware.h').write_text(r'''#pragma once
 #include <cassert>
+#include <cstdio>
+#include <cstdlib>
 #include <cstdint>
 #include <cstring>
 #include <deque>
@@ -37,10 +43,20 @@ using StaticSemaphore_t=int;
 using SemaphoreHandle_t=int*;
 int* xSemaphoreCreateRecursiveMutexStatic(int*p){return p;}
 void xSemaphoreTakeRecursive(int*,int){} void xSemaphoreGiveRecursive(int*){}
-struct MockQueue {size_t width=0;std::deque<std::vector<char>> records;} fifo;
+struct MockQueue {size_t width=0,capacity=0;std::deque<std::vector<char>> records;} fifo;
 using QueueHandle_t=MockQueue*;
-QueueHandle_t xQueueCreate(int,size_t n){fifo.width=n;return &fifo;}
-void xQueueSend(QueueHandle_t q,void*event,int){auto bytes=static_cast<char*>(event);q->records.emplace_back(bytes,bytes+q->width);}
+QueueHandle_t xQueueCreate(int count,size_t n){fifo.capacity=count;fifo.width=n;return &fifo;}
+void xQueueSend(QueueHandle_t q,void*event,int){
+ // A full queue would suspend the firmware producer here. Fail the host test
+ // immediately instead of silently granting it more memory than the ESP32.
+ if(q->records.size()==q->capacity){
+   std::fprintf(stderr,"Car passage task would block: %zu notices, OLED advanced by %d, trace time %u ms\n",
+                q->capacity,shown-117,ticks);
+   std::exit(1);
+ }
+ auto bytes=static_cast<char*>(event);
+ q->records.emplace_back(bytes,bytes+q->width);
+}
 int xQueueReceive(QueueHandle_t q,void*event,int){
  if(q->records.empty())return 0;
  memcpy(event,q->records.front().data(),q->width);q->records.pop_front();return 1;
@@ -72,6 +88,20 @@ int main(){
  auto poll=[&](uint32_t at,bool a,bool b){
    ticks=at;timeline.edge(at,a,b,50,liveSample);timeline.finish(at,50,liveSample);presentCurrentPassage();
  };
+#ifdef STALL_PROBE
+ // Continue feeding qualified passages with the accounting consumer stopped.
+ // Only the producer runs. A blocking send must fail this acceptance probe.
+ poll(100,false,false);
+ for(unsigned n=0;n<100;++n){
+   const unsigned at=1000+1800*n;
+   poll(at,true,false);poll(at+51,true,false);
+   poll(at+220,true,true);poll(at+271,true,true);poll(at+560,true,true);
+   poll(at+900,false,true);poll(at+951,false,true);
+   poll(at+1200,false,false);poll(at+1251,false,false);
+ }
+ assert(shown==217);
+ drainLivePassages();assert(totalDailyCars==217);
+#else
  // Raw A->B 229 ms; A->B-clear 1626 ms (the camera's 117->118 car).
  // Foreground consumption is stopped throughout both crossings.
  poll(100,false,false);poll(1000,true,false);poll(1051,true,false);
@@ -100,10 +130,22 @@ int main(){
  poll(3810200,false,false);poll(3810251,false,false);
  publishCurrentBeamLevels(false);
  assert(mqtt_client.reports.back()==0);
+#endif
 
 }
 ''')
             exe = p / 'test'
             subprocess.run(['g++', '-std=c++11', '-Wall', '-Wextra', '-Werror',
+                            *(['-DSTALL_PROBE'] if stall_probe else []),
                             '-I'+str(p), '-I'+str(ROOT/'include'), str(p/'test.cpp'), '-o', str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['--stall-probe']:
+        try:
+            LivePassageTest().run_trace(stall_probe=True)
+        except subprocess.CalledProcessError as error:
+            sys.exit(error.returncode)
+    else:
+        unittest.main()

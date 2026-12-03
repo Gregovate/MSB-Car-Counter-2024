@@ -9,18 +9,24 @@ void countTheCar() {
     // A season transition must finish before we change its durable baseline.
     if (productionBlocked() || (!productionActive() && productionDateMatches()))return;
     if (productionActive() && !countEventClockValid()) {
+        // Preserve each qualified crossing with its beam timing. The clock
+        // gap still marks the closing report for review.
+        activateTrafficVehicleEvent();
+        recordPendingVehicle();
         noteUnqualifiedClock();
         return;
     }
     // Keep the live counter and detector feedback running between shows.
     // Only eligible passages get a vehicle record in the season archive.
     const bool recordPassage = !productionActive() || officialShowNow();
-    if (recordPassage) activateTrafficVehicleEvent();
     if (!countEventCanApply()) {
-        // Preserve events during recovery without writing zero/fictitious dates.
-        if (recordPassage) recordPendingVehicle();
+        // A missing baseline can also coincide with an off-hours crossing.
+        // Keep the event unassigned until its totals can be reconciled.
+        activateTrafficVehicleEvent();
+        recordPendingVehicle();
         return;
     }
+    if (recordPassage) activateTrafficVehicleEvent();
     /* COUNT SUCCESS */
 
     noCarTimer = millis();

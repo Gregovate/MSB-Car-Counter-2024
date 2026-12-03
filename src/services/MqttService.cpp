@@ -5,24 +5,30 @@
 
 
 namespace {
-bool entrancePublishPending=false;
-unsigned long lastEntranceAttempt=0;
+bool dailyPending = false, showPending = false;
+unsigned long lastLiveRetry = 0;
 }
 
 void publishMQTT(const char *topic, const String &message, bool retainFlag) {
-    if (!countTopicPublishable(topic) || !mqttOnline()) return;
-    const bool sent=mqtt_client.publish(topic,message.c_str(),retainFlag);
-    start_MqttMillis=millis();
-    if (retainFlag && (!sent || entrancePublishPending) && strcmp(topic,MQTT_PUB_ENTER_CARS)==0) {
-        entrancePublishPending=!sent;
-        lastEntranceAttempt=start_MqttMillis;
-    }
+    if (!countTopicPublishable(topic)) return;
+    const bool online = mqttOnline();
+    const bool sent = online && mqtt_client.publish(topic, message.c_str(), retainFlag);
+    if (online) start_MqttMillis = millis();
+    if (!retainFlag) return;
+
+    // These topics are absolute state. A reset or newer passage supersedes
+    // any failed value, so retry from the current counts rather than a FIFO.
+    if (strcmp(topic, MQTT_PUB_ENTER_CARS) == 0) dailyPending = !sent;
+    if (strcmp(topic, MQTT_PUB_SHOWTOTAL) == 0) showPending = !sent;
 }
 
-void retryEntrancePublish() {
-    if (!entrancePublishPending || millis()-lastEntranceAttempt<250UL || !mqttOnline() || !countsReady()) return;
-    // A reset or correction may have superseded the failed value.
-    publishMQTT(MQTT_PUB_ENTER_CARS,String(totalDailyCars),true);
+void retryLiveCountPublish() {
+    if (!(dailyPending || showPending)) return;
+    const unsigned long now = millis();
+    if (now - lastLiveRetry < 250UL || !mqttOnline() || !countsReady()) return;
+    lastLiveRetry = now;
+    if (dailyPending) publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars), true);
+    if (showPending) publishMQTT(MQTT_PUB_SHOWTOTAL, String(totalShowCars), true);
 }
 
 void publishMQTT(const char *topic, const String &message) {

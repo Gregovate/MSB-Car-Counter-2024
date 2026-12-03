@@ -1,6 +1,6 @@
 {
   "setup": "b1c2d0632dbe7ba0d76ee463cdb542eb110f891a2d84ae8ef18d6af2c6ed02d1",
-  "loop": "633bbb830760792d4265b557c663abdef225e3a51b746a7aebaa9fdecc6378e5",
+  "loop": "f6603802b2b595ca1e3890321c2e8559e8cfdfbd4b22e8ff5188bb5d6ed5c240",
   "stopIdleArchPattern": "3897eec748693346575f10a0ae7ed4918c55c6cfde736dee8c7e43d3d42356f3",
   "serviceIdleArchPattern": "869b4aec6489018d4d5af688e0bb55e84df49f0bcef72bc441781ae3eaff5a76",
   "initializeBeamCapture": "91260d573bda69cd22002a8e0f86651eceec1e8b9c04270fbdde5df096330c2b",
@@ -71,7 +71,7 @@
   "mqttConnectionBusy": "1943c8d5b7aae78ed568fba3fb17cb0cc546b4efb32cfd66534a77d4ec304f0d",
   "mqttOnline": "d42575a4772f48230c2fbb4f0188d154a754130951d04d67bb5ac7837e1faf15",
   "pollMqttConnection": "d3963a3e361a8059f6e5bacb3cf2bd50fb0abb67f1c7cc02581158b9f7d9f99d",
-  "publishMQTT/3": "52aa5241ba1dea5879b96b471863c63213b4a9a25f6a8c2b2f47e299a6a4b58b",
+  "publishMQTT/3": "23cd269359f56efd3a0b9777245c95824d98752b3b1d64104d86dbb9a61aaa57",
   "KeepMqttAlive": "8a8d626491714fc743b259c84151d019d7608c4ac4204dcc38e3c7d13e8af55b",
   "publishTimingConfig": "dd6eb11de5732ffa22f5315a504f5fc129e1551c9ef88b8e5ff0003e4c2a5b9d",
   "parseCountCorrection": "1a0fd79aebef48323665b8df97b50204e002c5c8c2698c03562adac66b0ad024",
@@ -159,7 +159,7 @@
   "appendTrafficCorrection": "4572c278ab82b7339688853e53a53856919c62f7fb18a64632819b1e53b9faae",
   "activateTrafficVehicleEvent": "e0581e432afa8917e641bd66ddd5f6246b7198aae72307a29296fc7ccde24741",
   "removeRetiredJournalArchive": "11a0e350b8446976ea0d3ade1e7b0a0fbfd42b037c38a09745858d81d9cd10a1",
-  "countTheCar": "1d0e1a10772798a1e5b9ca68fff752be551865113c981c1a5a9db6259323bbcd",
+  "countTheCar": "0f938b0c71ac024a86cdd2cdad559015ca0644c9780df9d7463d9c6681a9bbdc",
   "reportPassage": "8c135d863744d50b7f6a6df55d4e96b9699a5841d21b6795a9a02c0f23cd2134",
   "publishPassageDebugState": "94c1181d2603694c454239fe218de6984923a0ebf12d40530ff31ceee9e0fccb",
   "resetPassageDebugConnection": "6569e81646ded2ead73d8123a3999aa456a882931bed1bda54903f71f5d75787",
@@ -236,5 +236,5 @@
   "consumeLiveSample": "464e3fc16767403cda1af3666143190c62d2295c38d31c9bf6966f66082d9d01",
   "beginLiveDetection": "cf5e743e087e43b8a1dcb78fa0b9ed7b00660394ada1a0d15649e6a04c5f118b",
   "publishCurrentBeamLevels": "dbdbc104667f9fb7f39d22787067232d195d4d468e00481b166a290f123b3a4c",
-  "retryEntrancePublish": "076cfd5e8275784be6587eb917b37c21b8be139c2e458ec55b79aa559e07386d"
+  "retryLiveCountPublish": "008cc9e9c116f1554eddf9a9c3c41078dcb40da46ceb952f8aa6dc9c4d0ec4fe"
 }

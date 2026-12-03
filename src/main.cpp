@@ -176,7 +176,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.12.03.3";
+const char FWVersion[] = "26.12.03.4-review";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"
@@ -355,7 +355,7 @@ void setup() {
 void loop() {
     beginLiveDetection();
     detectCar(); // Beam sampling precedes all foreground maintenance.
-    retryEntrancePublish();
+    retryLiveCountPublish();
     if (passageNeedsPromptService()) {
         if (mqttOnline()) mqtt_client.loop(); // Service the connected broker during a passage.
         serviceIdleArchPattern(); // Keep the normal pattern for unqualified traffic.
