@@ -52,6 +52,11 @@ int main() {
     assert(pendingVehicles==pending+1 && disk==before && totalDailyCars==0);
 
     nativeProduction=true;
+    // NVS must retain production pending passages independently of test counts.
+    reboot();loadPendingVehicles();assert(pendingDurable && pendingVehicles==0);
+    recordPendingVehicle();
+    assert(stringPrefs.at("prod:vehicles")=="1");
+    reboot();loadPendingVehicles();assert(pendingVehicles==1);
     rtc.lost=false;
     reboot();
     assert(restoreCountState());
@@ -84,10 +89,18 @@ int main() {
     assert(hourlyCount[10]==hourly+1);
     rtc.current=DateTime(2026,11,4,17,10,0);
     assert(resetCountsForShow() && totalDailyCars==0);
+    // Preserve season history and append one row through the real passage callback.
+    fileName6="/EnterLog.csv";const std::string logPath="/CC/2026/EnterLog.csv";
+    std::string seasonHistory;
+    for(unsigned i=0;i<25000;++i)seasonHistory+="2026-11-03 17:30:00, 100, "+std::to_string(i+1)+", 50, 1000\n";
+    disk[logPath]=seasonHistory;
     showTime=true;
     countTheCar();
     assert(totalDailyCars==1 && totalShowCars==show+1 && officialDailyPassages()==1);
     assert(vehicleActivations==events+1);
+    assert(disk[logPath].compare(0,seasonHistory.size(),seasonHistory)==0);
+    auto appended=disk[logPath].substr(seasonHistory.size());
+    assert(!appended.empty() && appended.back()=='\n' && appended.find('\n')==appended.size()-1);
     showTime=false;
     countTheCar();
     assert(totalDailyCars==2 && totalShowCars==show+1 && officialDailyPassages()==1);

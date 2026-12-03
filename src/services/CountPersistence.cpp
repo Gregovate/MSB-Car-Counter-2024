@@ -27,7 +27,10 @@ void loadPendingVehicles() {
     if (pendingLoaded) return;
     if (productionBlocked()) return;
     pendingLoaded=true;
-    pendingDurable=pendingPrefs.begin(productionActive() ? "traffic-prodpend" : "traffic-pending",false);
+    // ESP32 NVS namespace names have at most 15 characters.
+    constexpr char productionPending[] = "traffic-prdpend";
+    static_assert(sizeof(productionPending) <= 16, "NVS namespace exceeds 15 characters");
+    pendingDurable=pendingPrefs.begin(productionActive() ? productionPending : "traffic-pending",false);
     if (pendingDurable) pendingVehicles=pendingPrefs.getUInt("vehicles",0);
     uint32_t journalPending=journalPendingVehicles();
     if(journalPending>pendingVehicles)pendingVehicles=journalPending;
@@ -268,12 +271,11 @@ bool restoreCountState() {
     dayOfMonth=lastDayOfMonth=today%100;
     daysRunning=recordingDaysRunning();
     flagDailyShowStartReset=showResetDate==today;
-    if (persistCountState()) {
-        // Inspect the resulting copies, not pre-migration validation flags.
+    // A successful SD save can still report a failed journal. Preserve that fault.
+    if (persistCountState() && strcmp(countFault,"OK")==0) {
         traffic::CountRecord afterA{},afterB{};
-        if (readCountRecord(0,afterA) && readCountRecord(1,afterB))
-            reportCountFault("OK");
-        else reportCountFault("RECOVERED_ONE_VALID_COPY_CHECK_SD");
+        if (!readCountRecord(0,afterA) || !readCountRecord(1,afterB))
+            reportCountFault("RECOVERED_ONE_VALID_COPY_CHECK_SD");
     }
     return true;
 }

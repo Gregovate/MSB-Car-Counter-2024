@@ -12,7 +12,7 @@ struct Preferences {
  size_t getBytesLength(const char* k){return stringPrefs.count(std::string("env:")+k)?stringPrefs[std::string("env:")+k].size():0;}
  size_t getBytes(const char* k,void* out,size_t n){auto key=std::string("env:")+k;if(!stringPrefs.count(key))return 0;n=std::min(n,stringPrefs[key].size());memcpy(out,stringPrefs[key].data(),n);return n;}
  size_t putBytes(const char* k,const void* data,size_t n){stringPrefs[std::string("env:")+k]=std::string(static_cast<const char*>(data),n);nativeMutation();return n;}
- bool begin(const char* ns,bool){prodPending=!strcmp(ns,"traffic-prodpend");return true;}
+ bool begin(const char* ns,bool){prodPending=!strcmp(ns,"traffic-prdpend");return strlen(ns)<=15;}
  String getString(const char* k,const char* fallback){return stringPrefs.count(k)?String(stringPrefs[k]):String(fallback);}
  size_t putString(const char* k,const String& v){stringPrefs[k]=v;return v.length();}
 };

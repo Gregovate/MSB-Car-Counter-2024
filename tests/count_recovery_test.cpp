@@ -93,7 +93,7 @@ void testDelayedClockRecovery() {
     ticks+=2000;serviceCountState();
     assert(countsReady() && totalDailyCars==29 && totalShowCars==0);
     assert(hourlyCount[6]==1 && hourlyCount[8]==10 && hourlyCount[9]==18);
-    assert(pendingVehicles==2 && std::string(countFault)=="OK");
+    assert(pendingVehicles==2 && std::string(countFault)=="SD_ONLY_FLASH_FAULT");
     ++totalDailyCars;++hourlyCount[9];assert(persistCountState());
     ticks+=2000;serviceCountState();assert(totalDailyCars==30);
     assert(restoreCountState() && totalDailyCars==30); // retry cannot replace live counts
