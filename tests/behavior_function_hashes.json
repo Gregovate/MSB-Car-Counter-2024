@@ -1,5 +1,5 @@
 {
-  "setup": "b1c2d0632dbe7ba0d76ee463cdb542eb110f891a2d84ae8ef18d6af2c6ed02d1",
+  "setup": "445d63266da668f07c048025ae116aee0a17cbe1c5f655124a4af6a4d1086aa3",
   "loop": "33b83ae49f305fdb2fa723b7e1f3ab6d55a1cf2ee182e406f887c63a5152c001",
   "stopIdleArchPattern": "3897eec748693346575f10a0ae7ed4918c55c6cfde736dee8c7e43d3d42356f3",
   "serviceIdleArchPattern": "869b4aec6489018d4d5af688e0bb55e84df49f0bcef72bc441781ae3eaff5a76",
@@ -49,7 +49,7 @@
   "showTemperatureAverage": "4aee080af561db4767b71395472dc519c4496ef730fd6b3edd78b77023c18000",
   "rememberCompletedEnvironmentHour": "c5b9343686f73dff20a47339d110f2aa1cade6990da67efadcb40ffefb8b0247",
   "publishEnvironmentHourlyState": "5fb30bbe8f6fb714b33820d6eb03b9e8bafda0b3f771c2ae10675649ceb33362",
-  "setupFileManagerRoutes": "c0673302b901e5289d7d0b1aad26b9b9b22b9327e4670e76fdef08e4a4b84326",
+  "setupFileManagerRoutes": "4cafc7988b476f3e1a58325e92df75d86152e682425d0ab4ce6547f883e06aef",
   "listSDFiles": "ef1834e1ad72972635d4e969f70d66a4e2cd9c63e40e7ce3216ea8981454fbce",
   "hexBytes": "1cd8072bed13868fa9aa6dab532ea4d226a6dcf1e0697d5bb7689186a6165e18",
   "failInspection": "019d845ee5bc0d501e4f087a4e55e9802be4603d221fdc9c4ec9d11e96b7d0d1",
@@ -255,7 +255,11 @@
   "sealCleanJournalDay": "4976b5b6acebc25311e5dead6013e81ed67c2cbeaa650a2d46001a19b2347b64",
   "verifyCleanClose": "7f20c8f7167ecee3868236c93a18a1c987747826294d4757f4ba64493bd1493d",
   "acknowledgeStorageRecovery": "2659525ccc7fd8215bf00058e8508ed282b8193344711562b2b10aab33a59163",
-  "serviceCleanNight": "1949c0d253cacdd4a92e093ca5ee200820df361a56ed3afd433900edf1f7b7d8",
+  "serviceCleanNight": "5163ab3d36d70dcd6d2ce0a44e9ae73e430dc82b047c8e2a51d8689fac12a428",
   "verifyCurrentSDCheckpoint": "82ab2b904a50d1071f7e02cbdd655a8eba244f6391f7a0fa0a361a7e124bce8f",
-  "cardHasPassageTail": "b6a7162c83ada8c1f94c83cb768499de079d9607888408211ec354665ed98fd8"
+  "cardHasPassageTail": "b6a7162c83ada8c1f94c83cb768499de079d9607888408211ec354665ed98fd8",
+  "readCarBootRecord": "5b2a4fd922a490d21a478994580f4f2de1c29d4e030b25c20fbfcdbb89ac4dac",
+  "carBootGuardClear": "5cf732896024cd892ea241f85ee011b68df4c717405b54c4dce58e14fffdede8",
+  "serviceCarDec4Boot": "b83fd93d411a4329d747b888ea7be10afe330d782a7afaed6309bfcb7c14c28d",
+  "verifyMixedPatrolBank": "df10fbcb2a4ccfa12111cab888c10e2f828ece8ffebcf5d7a0e351bf8b8a07a0"
 }

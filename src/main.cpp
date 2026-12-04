@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.12.04.1-review — Clear the approved Dec 4 Car backlog at boot and retain overnight patrol counts.
  * 26.12.03.7-review — Release certified clean days overnight and retain SD failures for inspection.
  * 26.12.03.5-review — Separate arch/display from the accounting cursor; timestamp beam setting changes.
  *                   Bound MQTT socket service, SD archive work and flash retirement; append each CSV row once.
@@ -179,17 +180,17 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.12.03.7-review";
+const char FWVersion[] = "26.12.04.1-review";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"
 #include "traffic/JournalProvisioning.h"
+#include "traffic/CarDec4Boot.h"
 
 void setup() {
     Serial.begin(115200);
     pinMode(firstBeamPin, INPUT_PULLDOWN);pinMode(secondBeamPin, INPUT_PULLDOWN);
     initializeBeamCapture(firstBeamPin,secondBeamPin);
-    initializeTrafficJournal();
     initializeProductionSession();
     ElegantOTA.setAutoReboot(true);
     ElegantOTA.setFilesystemMode(false); // Internal data contains the traffic journal; firmware OTA remains enabled.
@@ -234,6 +235,10 @@ void setup() {
         } else {
         rtcReady = true;   // GAL 25-11-22
     }
+
+    // The date-scoped cutover runs before the normal journal writer opens.
+    serviceCarDec4Boot();
+    initializeTrafficJournal();
 
     // Get NTP time from Time Server 
     configTzTime("CST6CDT,M3.2.0,M11.1.0", ntpServer);

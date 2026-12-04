@@ -35,6 +35,7 @@ const char* THIS_MQTT_CLIENT="espGateCounter";const char* FWVersion="test";
 bool sdAvailable=false,ready=true;int totalDailyCars=19,totalShowCars=21;
 bool countsReady(){return ready;}const char* trafficJournalHealth(){return "OK";}
 const char* trafficJournalArchiveHealth(){return sdAvailable?"OK":"SD_OFFLINE_FLASH_ONLY";}
+const char* carDec4BootStatus(){return "COMPLETED";}
 uint32_t trafficJournalFreeRecords(){return 3249;}const char* beamCaptureHealth(){return "OK";}
 uint32_t passageDebugSaveFailures(){return 0;}
 uint32_t beamCaptureDropped(){return 0;}
@@ -57,6 +58,7 @@ int main(){setupFileManagerRoutes();AsyncWebServerRequest req;
  server.routes.at("/storageStatus")(&req);assert(req.result.status==200);
  assert(req.result.body.find("\"sdAvailable\":false")!=std::string::npos);
  assert(req.result.body.find("\"journalFreeRecords\":3249")!=std::string::npos);
+ assert(req.result.body.find("\"dec4Cleanup\":\"COMPLETED\"")!=std::string::npos);
  assert(totalDailyCars==19 && totalShowCars==21);
  server.routes.at("/listFiles")(&req);assert(req.result.status==503);
  sdAvailable=true;server.routes.at("/listFiles")(&req);
@@ -88,7 +90,7 @@ let archiveState='SD_OFFLINE_FLASH_ONLY';
 global.fetch=async(url)=>({ok:true,text:async()=>url==='/storageStatus'?JSON.stringify({device:'espGateCounter',firmware:'test',seasonFolder:'/GC/2026',sdAvailable:false,countsReady:true,journalHealth:'OK',journalArchive:archiveState,journalFreeRecords:1200,beamCaptureHealth:'OK',beamCaptureDropped:0,passageDebugSaveFailures:0,daily:3,show:21}):'SD OFFLINE'});
 '''
   checks=r'''
-setImmediate(async()=>{assert.equal(elements.title.textContent,'Gate Counter File Manager');assert.equal(elements.directory.value,'/GC/2026');assert.equal(elements.health.children.length,10);assert.equal(elements.files.textContent,'SD OFFLINE');assert(elements.health.children[0].className.includes('bad'));
+setImmediate(async()=>{assert.equal(elements.title.textContent,'Gate Counter File Manager');assert.equal(elements.health.children.at(-1).textContent,'Season exits');assert.equal(elements.directory.value,'/GC/2026');assert.equal(elements.health.children.length,10);assert.equal(elements.files.textContent,'SD OFFLINE');assert(elements.health.children[0].className.includes('bad'));
  for (const [state, expectedClass, expectedText] of [
    ['IDLE', 'metric good', 'Idle'],
    ['SD_RECOVERY_REQUIRED', 'metric bad', 'Inspect SD — records held'],

@@ -101,6 +101,27 @@ int main(int argc,char** argv){
     if (mode=="bad-tail"){assert(clean.incident && !flash.eraseBytes);return 0;}
     if(mode=="missed-close"){const auto before=flash.bytes;assert(clean.incident);drive(100);assert(before==flash.bytes);return 0;}
     assert(clean.through==total+1);
+    if(mode=="patrol" || mode=="patrol-power" || mode=="protected" || mode=="six-am"){
+        auto patrol=next(total+2,20261204);
+        patrol.show=4420;patrol.daily=1;memset(patrol.official,0,sizeof(patrol.official));
+        memset(patrol.hourly,0,sizeof(patrol.hourly));patrol.hourly[0]=1;
+        patrol.checksum=countChecksum(patrol);
+        JournalEvent event{};event.kind=mode=="protected"?1:3;
+        assert(journal.append(event,patrol)==JournalAppend::Durable);
+        ++patrol.sequence;++patrol.daily;++patrol.hourly[0];patrol.checksum=countChecksum(patrol);
+        assert(journal.append(event,patrol)==JournalAppend::Durable);
+        if(mode=="six-am"){
+            currentTimeMinute=minute=360;const auto before=flash.bytes;
+            drive(1000);assert(flash.bytes==before && !archiveWorker.copies);
+            currentTimeMinute=minute=359;
+        }
+        if(mode=="patrol-power")reopen();
+        drive(1000);
+        if(mode=="protected"){assert(journal.sequence()==total+3 && !clean.covers(total+2));return 0;}
+        assert(!archiveWorker.copies && !archiveWorker.checks && !clean.incident);
+        assert(journal.availableSlots()==3249 && journal.open(true));
+        assert(!memcmp(journal.snapshot(),&patrol,sizeof(patrol)));return 0;
+    }
     if(mode=="mixed"){drive(9000);assert(clean.incident && readyToReview);assert(!flash.eraseBytes);return 0;}
     if(mode=="power"){reopen();assert(clean.through==total+1);}
     if(mode=="card-swap"){reopen();tailOk=false;drive(8);assert(clean.incident && !flash.eraseBytes);return 0;}

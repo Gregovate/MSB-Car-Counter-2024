@@ -197,6 +197,21 @@ public:
         }
         return false;
     }
+    // Post-midnight checkpoints are in the newest bank. Use one exact slot
+    // read per service pass, even with a season of earlier records. A torn
+    // slot can invalidate the position hint; then withhold the clean proof.
+    bool readRecentRecord(uint32_t sequence, JournalRecord& out) {
+        if (!ready || !sequence || sequence>latestSequence) return false;
+        if (sequence==latestSequence) {out=latestRecord;return true;}
+        const unsigned bank=lastSequence[1]>lastSequence[0]?1U:0U;
+        const uint32_t distance=latestSequence-sequence;
+        if (sequence<firstSequence[bank] || distance>=nextSlot[bank]) return false;
+        const uint32_t slot=nextSlot[bank]-1-distance;
+        if (!store.read(bank*journalBankBytes+journalHeaderBytes+slot*sizeof(out),&out,sizeof(out))) {
+            status=JournalHealth::ReadFailed;ready=false;return false;
+        }
+        return validJournalRecord(out) && out.sequence==sequence;
+    }
     uint32_t availableSlots()const{
         if(lastSequence[0] && lastSequence[1])
             return journalSlots-nextSlot[lastSequence[1]>lastSequence[0]?1:0];

@@ -244,6 +244,35 @@ void publishTrafficJournalHealth() {
     publishMQTT((base+"sdRecoveryAcknowledgement").c_str(),token,true);
     publishBeamCaptureHealth();
 }
+// A patrol outside the show writes a dated count checkpoint. If it landed in
+// the same bank as yesterday, its complete state can move to the surviving
+// checkpoint. Inspect one flash record per idle pass and verify SD before release.
+bool verifyMixedPatrolBank(uint32_t date) {
+    static uint32_t start=0, cursor=0;
+    static bool blocked=false;
+    const unsigned newest=journal.bankLastSequence(1)>journal.bankLastSequence(0) ? 1U : 0U;
+    if (clean.incident || journal.sequence()<=clean.through ||
+        !clean.covers(journal.bankFirstSequence(newest))) return false;
+    if (start!=clean.through) {start=cursor=clean.through;blocked=false;}
+    if (blocked) return false;
+    if (cursor<journal.sequence()) {
+        traffic::JournalRecord next{};
+        if (!journal.readRecentRecord(cursor+1,next) || next.event.kind!=3 ||
+            next.reserved || next.counts.date!=date || !next.counts.officialComplete) blocked=true;
+        for (auto n:next.counts.official) if (n) blocked=true;
+        if (blocked) return false; // New official or unassigned events need their own close.
+        cursor=next.sequence;return true;
+    }
+    if (!productionCardMatches() || journal.pendingCount() || !persistCountState() ||
+        !verifyCurrentSDCheckpoint()) {
+        noteStorageIncident("SD_RELEASE_PROOF_FAILED");return true;
+    }
+    if (clean.incident || cursor!=journal.sequence()) return true;
+    clean.through=cursor;
+    saveSDGuard();
+    return true;
+}
+
 void serviceCleanNight() {
     static decltype(journal)::ReclaimProgress progress{};
     static uint32_t lastService=0;
@@ -270,18 +299,23 @@ void serviceCleanNight() {
     if (closingThrough) {verifyCleanClose();return;}
     if (guardDirty) {if (!saveSDGuard()) return;guardDirty=false;}
     const uint32_t date=now.year()*10000UL+now.month()*100UL+now.day();
-    const uint32_t limit=clean.incident ? journal.sequence() : (bootThrough>clean.through?bootThrough:clean.through);
+    if (verifyMixedPatrolBank(date)) return;
+    uint32_t limit=clean.incident ? journal.sequence() : (bootThrough>clean.through?bootThrough:clean.through);
     archiveWorker.configure(recordingYear(),root(),session.floor);
     // The clean interval requires zero SD archive reads or writes. A legacy
     // or pre-reboot interval lacks that proof and uses exceptional recovery.
     if (!clean.incident && clean.covers(recoveryCursor+1)) recoveryCursor=clean.through;
     if (recoveryCursor<limit) {
         if (!haveRecord) haveRecord=journal.readAfter(recoveryCursor,record);
-        if (haveRecord && record.sequence<=limit) {
+        if (haveRecord && record.sequence<=limit && !clean.incident &&
+            !clean.covers(record.sequence) && record.counts.date>=date) {
+            // After a reboot a new-day survivor may be newer than the saved
+            // close. Yesterday's independently verified bank can still retire.
+            limit=recoveryCursor;
+        } else if (haveRecord && record.sequence<=limit) {
             if (!clean.incident && clean.covers(record.sequence)) {
                 recoveryCursor=clean.through;haveRecord=false;return;
             }
-            if (!clean.incident && record.counts.date>=date) {archiveHealth="WAITING_FOR_DAY_CLOSE";return;}
             if (!clean.incident && record.sequence>clean.reviewedThrough && record.sequence<=bootThrough && record.event.kind==1 &&
                 !clean.covers(record.sequence)) {
                 if (archiveWorker.isVerified(record)) {
