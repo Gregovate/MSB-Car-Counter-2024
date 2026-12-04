@@ -12,6 +12,10 @@ At 08:29 Central, the installed Car 26.12.03.5-review reported 1,049 free journa
 2. The boot saves a fixed sequence limit before retiring any bank. It keeps the entire live count snapshot including hourly buckets and correction state in a surviving bank. Erases are confined to the Car data partition and use committed retirement receipts. The operation reads the card and does not rewrite the passage CSV, reports, settings or SD journal files. The usual application boot and subsequent counting still perform their normal saves. Completing this operation disarms it on repeat boots.
 3. Read back `http://192.168.3.31/storageStatus`. Expect `dec4Cleanup=COMPLETED` (or `ALREADY_COMPLETED` on a repeat boot), `journalHealth=OK`, `countsReady=true`, `sdAvailable=true`, and 3,249 free records on a quiet counter. Compare daily and season totals to the pre-update reading, allowing for actual traffic. If the old free-space value persists, capture the whole status including `dec4Cleanup`. Its value identifies the prerequisite that stopped the boot operation. Preserve the live card and flash for diagnosis.
 
+### Installed Car result on December 4
+
+Greg’s PlatformIO build succeeded in 89.02 seconds. The installed Car Counter reported `26.12.04.1-review`, `dec4Cleanup=COMPLETED`, `journalHealth=OK`, `countsReady=true` and `sdAvailable=true`. Free journal space increased from 1,049 to 3,249 records. One slot holds the reboot checkpoint. Daily entries remained at 0 and the official season entry total remained at 4,420. This closes the one-time Car cleanup. Field verification of the recurring midnight–6 a.m. cleanup is pending the first overnight cycle on this build.
+
 ## Clean nights and SD incidents in 26.12.03.7-review
 
 During the day the production counter reports **Idle** for healthy journal maintenance. Passage capture, its dated flash checkpoint, the existing eligible passage CSV append and real-time MQTT continue. The file manager still offers both official show reports. Use EnterLog.csv and ExitLog.csv for traffic history and MQTT for live occupancy.
