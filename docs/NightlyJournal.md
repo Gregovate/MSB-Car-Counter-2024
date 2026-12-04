@@ -42,3 +42,7 @@ A healthy empty journal has 3,250 slots across two banks. Vehicles, resets, corr
 Existing corrupt journals still require separate recovery. This schedule does not format flash or delete the SD archive. First-time test-to-production cutover is a separate explicit baseline workflow.
 
 The 26.12.03.5-review candidate performs each SD archive copy or readback in a worker. After all records verify and the original recovery receipt commits, routine retirement erases and verifies one 4 KiB flash sector on each eligible pass. Free slots in the retiring bank become available together after its last verified sector. Count checkpoints and the archive's on-disk format are unchanged.
+
+### Daily backup on Home Assistant
+
+Show Controls owns the [current-season SD backup for both counters](https://github.com/Gregovate/MSB-Show-Controls/blob/review/counter-sd-backups/docs/counter-sd-backup.md). Car's dated ZIP contains EnterLog.csv, hourly and season reports, totals, reboot checkpoints, root recovery settings and the single production card marker. It runs after midnight on the park HA host and alerts separately if Car fails. A manual laptop copy uses the same file selection.
