@@ -89,6 +89,7 @@ void publishHourlySnapshot() {
     buckets += "]";
     publishMQTT(MQTT_PUB_HOURLY_JSON, buckets, true);
     for (int i=0; i<24; ++i) {
+        detectCar(); // Keep a 24-topic heartbeat burst from holding up beam reporting.
         char topic[96];
         // MQTT_PUB_CARS_HOURLY already ends with '/'.
         snprintf(topic, sizeof(topic), "%s%02d", MQTT_PUB_CARS_HOURLY, i);

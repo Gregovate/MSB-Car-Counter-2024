@@ -1,0 +1,48 @@
+# Production journal maintenance
+
+## Midnight cleanup and patrol traffic
+
+Routine production cleanup runs from 00:00 through 05:59 park time. It can proceed between passages. The normal detector, live MQTT and each counter's configured official show window continue to govern a patrol crossing. If an off-hours count checkpoint lands in the bank with the closed show, the worker checks the intervening records one at a time. It verifies the latest dated count state on the production card before moving that state to the surviving flash checkpoint. Official passages, unassigned events and storage incidents keep their existing evidence requirements. A later patrol can use another slot after cleanup.
+
+## December 4 Car backlog before the evening show
+
+At 08:29 Central, the installed Car 26.12.03.5-review reported 1,049 free journal records, zero daily entries, 4,420 season entries and healthy SD, journal and count persistence. December 3 closed at 460 entries. The daily rollover succeeded. These readings do not identify which part of the old overnight archival process kept the flash banks occupied. Greg authorized removing the old Car flash history once before the December 4 show. Gate reported 3,249 free and needs no field action.
+
+1. Pull `review/sd-fallback-clean-night` in the existing Car project. Compile `26.12.04.1-review` and use the normal **Car application OTA** during Greg's chosen clear-lane interval before 4:30 p.m. Central on December 4. The boot is the trigger. Allow extra time for this boot. The device checks its production session and card, both available alternating count snapshots, and the December 3 closed count checkpoint. The closed official buckets must sum to 460, and the live flash and SD counts must match with season total 4,420. A daytime test entry is allowed in the live daily count.
+2. The boot saves a fixed sequence limit before retiring any bank. It keeps the entire live count snapshot including hourly buckets and correction state in a surviving bank. Erases are confined to the Car data partition and use committed retirement receipts. The operation reads the card and does not rewrite the passage CSV, reports, settings or SD journal files. The usual application boot and subsequent counting still perform their normal saves. Completing this operation disarms it on repeat boots.
+3. Read back `http://192.168.3.31/storageStatus`. Expect `dec4Cleanup=COMPLETED` (or `ALREADY_COMPLETED` on a repeat boot), `journalHealth=OK`, `countsReady=true`, `sdAvailable=true`, and 3,249 free records on a quiet counter. Compare daily and season totals to the pre-update reading, allowing for actual traffic. If the old free-space value persists, capture the whole status including `dec4Cleanup`. Its value identifies the prerequisite that stopped the boot operation. Preserve the live card and flash for diagnosis.
+
+### Installed Car result on December 4
+
+Greg’s PlatformIO build succeeded in 89.02 seconds. The installed Car Counter reported `26.12.04.1-review`, `dec4Cleanup=COMPLETED`, `journalHealth=OK`, `countsReady=true` and `sdAvailable=true`. Free journal space increased from 1,049 to 3,249 records. One slot holds the reboot checkpoint. Daily entries remained at 0 and the official season entry total remained at 4,420. This closes the one-time Car cleanup. Field verification of the recurring midnight–6 a.m. cleanup is pending the first overnight cycle on this build.
+
+## Clean nights and SD incidents in 26.12.03.7-review
+
+During the day the production counter reports **Idle** for healthy journal maintenance. Passage capture, its dated flash checkpoint, the existing eligible passage CSV append and real-time MQTT continue. The file manager still offers both official show reports. Use EnterLog.csv and ExitLog.csv for traffic history and MQTT for live occupancy.
+
+At the date rollover the counter records the results of the completed day's writes. For an official passage day it requires the saved show reports, a successful hourly export with no pending row, complete official counts and verified closed-day and current-day count checkpoints. During midnight–6 a.m. local it also checks the position and fingerprint of the last passage row observed in that uptime. The receipt is specific to the production session and a contiguous interval of journal sequences. It rechecks the card, current checkpoint and saved row before releasing a bank. A clean bank needs no individual SD journal files. One current checkpoint normally leaves 3,249 free records on a quiet counter. New overnight crossings remain in the live daily and hourly totals.
+
+A missing card, failed required write or incomplete close preserves flash evidence. The counter publishes a retained reason on its existing System/sd/health topic and saves the incident locally across MQTT outages and reboots. A later passing probe allows regular writes to resume while the warning remains active. Flash capacity is finite if the card remains offline. An installation with older records, or a reboot before a clean close was committed, cannot certify that earlier interval. Overnight, pre-boot passage records with an existing matching recovery copy can use it. An unconfirmed pre-boot passage without that copy receives its own warning. The firmware never classifies that uncertainty as a proven failed CSV append.
+
+### Inspect an actual fault
+
+1. Read the counter-specific **MSB Traffic: GateCounter storage warning** or **MSB Traffic: CarCounter storage warning** in Home Assistant. The automation in MSB-Show-Controls/ha/automations.yaml already watches both SD health and count persistence. It must be enabled in the park installation. MQTT must reconnect for HA to receive a fault observed offline.
+2. Preserve the card and inspect its media, contacts, power and season files. Use the existing production card replacement procedure if the card needs replacement. An empty replacement card does not establish the current production session. Review the affected passage CSV, dated summaries and counts.
+3. With valid SD and clock, exceptional recovery can verify raw records overnight. They remain in flash during the incident. RECOVERY_SAVED_NEEDS_REVIEW means raw evidence is available on SD; any missing CSV rows still require reconciliation. The laptop cannot recover passages that never reached either recording medium from those files alone.
+4. After confirming recovery and backing up the evidence, copy the exact current payload from the affected counter's System/sdRecoveryAcknowledgement to its Config/ackStorageRecovery topic, raw text, QoS 0, retain off. Both are relative to msb/traffic/CarCounter or msb/traffic/GateCounter. An empty acknowledgement value means the counter is still awaiting verified recovery. An acknowledgement changes neither counts nor files. Release remains subject to verified evidence and the overnight window. Dismiss the HA notification after inspecting the incident.
+
+A host suite covers clean closes with 1,700 passages, full capacity, preservation across power loss, a short or missing write, SD return, card evidence mismatch, an unconfirmed pre-boot interval and an acknowledged incident. The normal clean path produces zero per-passage SD archive writes. On-device SD timing and park HA delivery require field verification.
+
+## Earlier firmware behavior
+
+Record each accepted passage in flash as it happens. Routine SD archive copying, verification and bank reclamation start only during 00:00–05:59 local RTC time, with a valid clock, restored count baseline and available SD. Outside that window the archive status reports DEFERRED_UNTIL_MIDNIGHT. Historical journal-based web reports can lag until the overnight run. The live retained count topics and normal passage CSV logs continue on their existing schedules.
+
+A healthy empty journal has 3,250 slots across two banks. Vehicles, resets, corrections and checkpoints consume records. At night the worker archives one record per service pass, then verifies at most one victim-bank archive per pass. It preserves one recovery checkpoint before retiring the last batch, including its count snapshot and carried pending and correction state. A completed quiet-night run can leave 3,249 free slots. A write or verification failure preserves the outstanding records for retry. More traffic, incomplete maintenance, or an unavailable SD can reduce the following night's headroom. The operator can check System/journalHealth, System/journalArchive and System/journalFreeRecords before opening.
+
+Existing corrupt journals still require separate recovery. This schedule does not format flash or delete the SD archive. First-time test-to-production cutover is a separate explicit baseline workflow.
+
+The 26.12.03.5-review candidate performs each SD archive copy or readback in a worker. After all records verify and the original recovery receipt commits, routine retirement erases and verifies one 4 KiB flash sector on each eligible pass. Free slots in the retiring bank become available together after its last verified sector. Count checkpoints and the archive's on-disk format are unchanged.
+
+### Daily backup on Home Assistant
+
+Show Controls owns the [current-season SD backup for both counters](https://github.com/Gregovate/MSB-Show-Controls/blob/review/counter-sd-backups/docs/counter-sd-backup.md). Car's dated ZIP contains EnterLog.csv, hourly and season reports, totals, reboot checkpoints, root recovery settings and the single production card marker. It runs after midnight on the park HA host and alerts separately if Car fails. A manual laptop copy uses the same file selection.

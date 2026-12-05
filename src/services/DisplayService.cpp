@@ -1,8 +1,10 @@
 #include "traffic/Firmware.h"
+#include "traffic/LivePassage.h"
 
 // Extracted from the production baseline; behavior fixes are separate changes.
 void updateDisplay() {
     if (!countsReady()) {
+        CounterDisplayLock frame;
         display.clearDisplay();
         display.setTextColor(WHITE);
         display.setTextSize(1);
@@ -13,6 +15,7 @@ void updateDisplay() {
         return;
     }
     DateTime now = rtc.now();
+    CounterDisplayLock frame;
     //float tempF = ((rtc.getTemperature() * 9 / 5) + 32); // Get temperature in Fahrenheit
     int currentHr24 = now.hour();
     int currentHr12 = currentHr24 > 12 ? currentHr24 - 12 : (currentHr24 == 0 ? 12 : currentHr24);
@@ -39,7 +42,7 @@ void updateDisplay() {
     // Line 4: Total Daily Cars
     display.setTextSize(2);
     display.setCursor(0, 40);
-    display.printf("Cars: %d", totalDailyCars);
+    display.printf("Cars: %d", liveDisplayCount(totalDailyCars));
 
     // A normal redraw must never erase a live storage warning.
     if (!sdAvailable) {

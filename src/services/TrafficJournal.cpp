@@ -1,7 +1,8 @@
 #include "traffic/Firmware.h"
 #include "traffic/Esp32JournalPartition.h"
-#include "traffic/SdJournalArchive.h"
+#include "traffic/DeferredJournalArchive.h"
 #include <esp_system.h>
+#include "traffic/CleanNightReceipt.h"
 #include "traffic/OccupancyPage.h"
 #include <Preferences.h>
 
@@ -9,6 +10,7 @@ namespace {
 traffic::Esp32JournalPartition partition;
 traffic::JournalStore<traffic::Esp32JournalPartition> journal(partition);
 bool initialized=false,opened=false,durable=false;
+traffic::DeferredJournalArchive<fs::SDFS> archiveWorker(SD);
 uint32_t archivedThrough=0,lastArchiveMs=0,bootId=0;
 traffic::JournalEvent vehicle{};
 bool vehiclePending=false;
@@ -36,10 +38,162 @@ const char* storeHealth() {
     }
 }
 }
+namespace {
+traffic::CleanNightReceipt clean;
+uint32_t bootThrough=0, trackedFrom=0, recoveryCursor=0, readyToReview=0, rawVerifiedThrough=0;
+bool bootOnlyCheckpoint=false, guardLoaded=false, guardBroken=false, guardDirty=false;
+bool sdMonitorArmed=false;
+struct PassageTail {
+    uint32_t date=0, end=0;
+    size_t length=0;
+    char row[128]{};
+};
+PassageTail lastPassage, closingPassage;
+uint32_t closingThrough=0;
+bool closingComplete=false;
+uint32_t checkedBankGeneration[2]{};
+Preferences sdGuardPrefs;
+
+bool saveSDGuard() {
+    clean.checksum=traffic::journalHash(&clean,offsetof(traffic::CleanNightReceipt,checksum));
+    traffic::CleanNightReceipt readback{};
+    guardBroken=sdGuardPrefs.putBytes("state",&clean,sizeof(clean))!=sizeof(clean) ||
+        sdGuardPrefs.getBytes("state",&readback,sizeof(readback))!=sizeof(readback) ||
+        memcmp(&readback,&clean,sizeof(clean))!=0;
+    return !guardBroken;
+}
+
+void loadSDGuard() {
+    if (guardLoaded || !productionActive()) return;
+    guardLoaded=true;
+    guardBroken=!sdGuardPrefs.begin("traffic-sdguard",false);
+    if (guardBroken) return;
+    if (sdGuardPrefs.isKey("state")) {
+        traffic::CleanNightReceipt saved{};
+        if (sdGuardPrefs.getBytes("state",&saved,sizeof(saved))!=sizeof(saved) || !saved.valid()) {
+            guardBroken=true;return;
+        }
+        if (saved.floor==session.floor && saved.sessionDate==session.date) clean=saved;
+    }
+    clean.floor=session.floor;clean.sessionDate=session.date;
+    if (clean.through>journal.sequence() || clean.reviewedThrough>journal.sequence()) {guardBroken=true;return;}
+    trackedFrom=clean.covers(bootThrough) ? clean.first :
+        (bootOnlyCheckpoint && bootThrough ? bootThrough : bootThrough+1);
+}
+
+struct BankReleaseProof {
+    bool isVerified(const traffic::JournalRecord& r) {
+        return clean.covers(r.sequence) || archiveWorker.isVerified(r);
+    }
+};
+}
+
+void beginSDMonitoring() {sdMonitorArmed=true;loadSDGuard();}
+
+void observePassageAppend(uint32_t date,uint32_t end,const char* row,size_t length) {
+    // Keep one witness in RAM. No per-passage SD reopen or flash acknowledgement.
+    if (!length || length>sizeof(lastPassage.row) || end<length ||
+        (lastPassage.date==date && end-length!=lastPassage.end)) {
+        noteStorageIncident("PASSAGE_LOG_LENGTH_CHANGED");return;
+    }
+    lastPassage.date=date;lastPassage.end=end;lastPassage.length=length;
+    memcpy(lastPassage.row,row,length);
+}
+
+void noteStorageIncident(const char* reason) {
+    if (!sdMonitorArmed || !productionActive()) return;
+    loadSDGuard();
+    const uint32_t through=journal.sequence();
+    if (!clean.incident || readyToReview) {
+        recoveryCursor=0; // Reverify suspect data independently of any clean cursor.
+        const uint32_t previous=clean.incident;
+        clean.incident=esp_random();
+        if (clean.incident==previous) ++clean.incident;
+        if (!clean.incident) clean.incident=1;
+        snprintf(clean.reason,sizeof(clean.reason),"%s",reason);
+        clean.affectedThrough=through;
+        // Persist the first fault even when MQTT is offline. Future faults in
+        // the same incident invalidate any operator acknowledgement in RAM.
+        if (!guardBroken) saveSDGuard();
+        publishMQTT((String(topic_base_path)+"/System/sd/health").c_str(),storageCardHealth(reason),true);
+    }
+    if (through>clean.affectedThrough) {clean.affectedThrough=through;guardDirty=true;}
+    readyToReview=0;checkedBankGeneration[0]=checkedBankGeneration[1]=0;
+}
+
+const char* storageCardHealth(const char* probe) {
+    if (guardBroken) return "SD_RECOVERY_STATE_UNAVAILABLE";
+    return clean.incident ? clean.reason : probe;
+}
+
+void sealCleanJournalDay(uint32_t date,bool outputsComplete) {
+    // Rollover can be called while accepting a crossing. Freeze only RAM
+    // here; the overnight service performs the tail read and persists proof.
+    const auto* snapshot=journal.snapshot();
+    if (!snapshot || !productionActive()) return;
+    closingComplete=outputsComplete && sdAvailable && date<snapshot->date && !journal.pendingCount();
+    closingThrough=journal.sequence();
+    closingPassage=(lastPassage.date==date)?lastPassage:PassageTail{};
+    lastPassage={};
+
+}
+
+namespace {
+bool cardHasPassageTail(uint32_t end,size_t length,uint32_t digest) {
+    if (!length) return true;
+    const String path=String(seasonFolder)+(strcmp(root(),"CC")?"/ExitLog.csv":"/EnterLog.csv");
+    File f=recordingOpen(path,FILE_READ);
+    uint8_t actual[128];
+    const bool ok=length<=sizeof(actual) && end>=length && f && f.size()>=end &&
+        f.seek(end-length) && f.read(actual,length)==length && traffic::journalHash(actual,length)==digest;
+    f.close();return ok;
+}
+void verifyCleanClose() {
+    const uint32_t through=closingThrough;
+    closingThrough=0;
+    if (clean.incident || guardBroken || !through || !trackedFrom || through<trackedFrom) return;
+    if (!closingComplete || !verifyCurrentSDCheckpoint()) {noteStorageIncident("DAY_CLOSE_UNCONFIRMED");return;}
+    if (closingPassage.length) {
+        const uint32_t digest=traffic::journalHash(closingPassage.row,closingPassage.length);
+        if (!cardHasPassageTail(closingPassage.end,closingPassage.length,digest)) {
+            noteStorageIncident("PASSAGE_TAIL_VERIFY_FAILED");return;
+        }
+        clean.tailEnd=closingPassage.end;clean.tailLength=closingPassage.length;clean.tailHash=digest;
+    }
+    clean.first=trackedFrom;clean.through=through;
+    saveSDGuard();
+}
+}
+
+bool acknowledgeStorageRecovery(const char* token) {
+    loadSDGuard();
+    if (!guardLoaded || guardBroken || !clean.incident || !readyToReview || !sdAvailable ||
+        !countsReady() || !opened || !productionActive() ||
+        journal.pendingCount() || readyToReview<clean.affectedThrough) return false;
+    char expected[40];snprintf(expected,sizeof(expected),"%lu,%lu",
+        (unsigned long)clean.incident,(unsigned long)readyToReview);
+    if (strcmp(expected,token)) return false;
+    const uint32_t confirmed=readyToReview;
+    // All affected records now have independently verified recovery files.
+    // Start a fresh clean interval; mixed/older banks still verify their raw
+    // recovery records before release. No counts or files change on this command.
+    clean.incident=0;clean.reason[0]=0;clean.affectedThrough=0;
+    clean.reviewedThrough=confirmed;
+    clean.tailEnd=clean.tailLength=clean.tailHash=0;
+    clean.first=clean.through=0;bootThrough=journal.sequence();trackedFrom=bootThrough+1;
+    readyToReview=recoveryCursor=0;guardDirty=false;
+    if (!saveSDGuard()) return false;
+    publishMQTT((String(topic_base_path)+"/System/sd/health").c_str(),"OK",true);
+    return true;
+}
+
 void initializeTrafficJournal() {
     if(initialized)return;
     initialized=true;bootId=esp_random();
     opened=journal.open(partition.begin());health=storeHealth();durable=opened && journal.snapshot();
+    bootThrough=journal.sequence();
+    bootOnlyCheckpoint=opened && journal.latest() && journal.oldestRetainedSequence()==bootThrough &&
+        journal.latest()->event.kind==3 && journal.snapshot() && !journal.pendingCount();
     // No automatic formatting/mounting; unknown existing contents survive.
     Serial.printf("Traffic journal: %s; slots=%lu\n",health,(unsigned long)journal.availableSlots());
 }
@@ -75,35 +229,219 @@ bool appendUndatedTraffic(uint32_t pending) {
     vehiclePending=false;durable=result==traffic::JournalAppend::Durable;health=storeHealth();
     return durable;
 }
+bool journalArchiveBusy() { return archiveWorker.busy(); }
 void publishTrafficJournalHealth() {
     const String base=String(topic_base_path)+"/System/";
     publishMQTT((base+"journalHealth").c_str(),health,true);
     publishMQTT((base+"journalArchive").c_str(),archiveHealth,true);
     publishMQTT((base+"journalFreeRecords").c_str(),String(opened?journal.availableSlots():0),true);
     publishMQTT((base+"productionSession").c_str(),sessionStatus,true);
+    if (guardBroken || clean.incident)
+        publishMQTT((base+"sd/health").c_str(),storageCardHealth("OK"),true);
+    char token[40]="";
+    if (clean.incident && readyToReview) snprintf(token,sizeof(token),"%lu,%lu",
+        (unsigned long)clean.incident,(unsigned long)readyToReview);
+    publishMQTT((base+"sdRecoveryAcknowledgement").c_str(),token,true);
     publishBeamCaptureHealth();
 }
-void serviceTrafficJournal() {
-    if (productionBlocked()) return;
-    if(!opened){archiveHealth="FLASH_NOT_READY";return;}
-    if(!sdAvailable){archiveHealth="SD_OFFLINE_FLASH_ONLY";return;}
-    if(!countsReady()){archiveHealth="WAITING_FOR_BASELINE";return;}
+// A patrol outside the show writes a dated count checkpoint. If it landed in
+// the same bank as yesterday, its complete state can move to the surviving
+// checkpoint. Inspect one flash record per idle pass and verify SD before release.
+bool verifyMixedPatrolBank(uint32_t date) {
+    static uint32_t start=0, cursor=0;
+    static bool blocked=false;
+    const unsigned newest=journal.bankLastSequence(1)>journal.bankLastSequence(0) ? 1U : 0U;
+    if (clean.incident || journal.sequence()<=clean.through ||
+        !clean.covers(journal.bankFirstSequence(newest))) return false;
+    if (start!=clean.through) {start=cursor=clean.through;blocked=false;}
+    if (blocked) return false;
+    if (cursor<journal.sequence()) {
+        traffic::JournalRecord next{};
+        if (!journal.readRecentRecord(cursor+1,next) || next.event.kind!=3 ||
+            next.reserved || next.counts.date!=date || !next.counts.officialComplete) blocked=true;
+        for (auto n:next.counts.official) if (n) blocked=true;
+        if (blocked) return false; // New official or unassigned events need their own close.
+        cursor=next.sequence;return true;
+    }
+    if (!productionCardMatches() || journal.pendingCount() || !persistCountState() ||
+        !verifyCurrentSDCheckpoint()) {
+        noteStorageIncident("SD_RELEASE_PROOF_FAILED");return true;
+    }
+    if (clean.incident || cursor!=journal.sequence()) return true;
+    clean.through=cursor;
+    saveSDGuard();
+    return true;
+}
+
+void serviceCleanNight() {
+    static decltype(journal)::ReclaimProgress progress{};
+    static uint32_t lastService=0;
+    static bool haveRecord=false;
+    static uint32_t scanningIncident=0;
+    static traffic::JournalRecord record{};
+    loadSDGuard();
+    if (scanningIncident != clean.incident) {
+        scanningIncident=clean.incident;haveRecord=false;progress={};archiveWorker.invalidate();
+    }
+    if (!opened || !countsReady() || !sdAvailable || !guardLoaded || guardBroken) {
+        archiveWorker.invalidate();haveRecord=false;progress={};
+        archiveHealth=guardBroken?"SD_RECOVERY_STATE_UNAVAILABLE":!opened?"FLASH_NOT_READY":
+            !sdAvailable?"SD_OFFLINE_FLASH_ONLY":"WAITING_FOR_BASELINE";return;
+    }
+    // Never start an SD archive or a flash retirement during the day.
+    if (currentTimeMinute>=360) {archiveWorker.invalidate();haveRecord=false;progress={};
+        archiveHealth=clean.incident?"SD_RECOVERY_REQUIRED":"IDLE";return;}
+    if (millis()-lastService<100) return;
+    lastService=millis();
+    if (!rtcReady || rtc.lostPower()) {archiveHealth="WAITING_FOR_CLOCK";return;}
+    const auto now=rtc.now();
+    if (!now.isValid() || now.year()!=recordingYear() || now.hour()>=6) {archiveHealth="WAITING_FOR_WINDOW";return;}
+    if (closingThrough) {verifyCleanClose();return;}
+    if (guardDirty) {if (!saveSDGuard()) return;guardDirty=false;}
+    const uint32_t date=now.year()*10000UL+now.month()*100UL+now.day();
+    if (verifyMixedPatrolBank(date)) return;
+    uint32_t limit=clean.incident ? journal.sequence() : (bootThrough>clean.through?bootThrough:clean.through);
+    archiveWorker.configure(recordingYear(),root(),session.floor);
+    // The clean interval requires zero SD archive reads or writes. A legacy
+    // or pre-reboot interval lacks that proof and uses exceptional recovery.
+    if (!clean.incident && clean.covers(recoveryCursor+1)) recoveryCursor=clean.through;
+    if (recoveryCursor<limit) {
+        if (!haveRecord) haveRecord=journal.readAfter(recoveryCursor,record);
+        if (haveRecord && record.sequence<=limit && !clean.incident &&
+            !clean.covers(record.sequence) && record.counts.date>=date) {
+            // After a reboot a new-day survivor may be newer than the saved
+            // close. Yesterday's independently verified bank can still retire.
+            limit=recoveryCursor;
+        } else if (haveRecord && record.sequence<=limit) {
+            if (!clean.incident && clean.covers(record.sequence)) {
+                recoveryCursor=clean.through;haveRecord=false;return;
+            }
+            if (!clean.incident && record.sequence>clean.reviewedThrough && record.sequence<=bootThrough && record.event.kind==1 &&
+                !clean.covers(record.sequence)) {
+                if (archiveWorker.isVerified(record)) {
+                    rawVerifiedThrough=recoveryCursor=record.sequence;haveRecord=false;return;
+                }
+                if (archiveWorker.pending()) {archiveHealth="CHECKING_PREBOOT_HISTORY";return;}
+                noteStorageIncident("PREBOOT_PASSAGE_UNCONFIRMED");return;
+            }
+            if (!archiveWorker.storeVerified(record)) {
+                archiveHealth=archiveWorker.pending()?"SAVING_RECOVERY":"SD_WRITE_VERIFY_FAILED_RETRY";
+                if (!archiveWorker.pending()) noteStorageIncident("RECOVERY_COPY_FAILED");
+                return;
+            }
+            rawVerifiedThrough=recoveryCursor=record.sequence;haveRecord=false;archiveHealth="SAVING_RECOVERY";return;
+        }
+        haveRecord=false;
+    }
+    if (journal.health()!=traffic::JournalHealth::Ready && journal.health()!=traffic::JournalHealth::Full) {
+        health=storeHealth();archiveHealth="FLASH_NOT_READY";return;
+    }
+    if (clean.incident) {
+        // A passing media probe cannot authorize loss of the only copy. The
+        // operator inspects/restores the CSVs before acknowledging this incident.
+        if (recoveryCursor>=clean.affectedThrough && recoveryCursor) {
+            if (!readyToReview && persistCountState() && verifyCurrentSDCheckpoint()) readyToReview=recoveryCursor;
+            archiveHealth=readyToReview?"RECOVERY_SAVED_NEEDS_REVIEW":"WAITING_FOR_SD_CHECKPOINT";
+        } else archiveHealth="SD_RECOVERY_REQUIRED";
+        return;
+    }
+    for(unsigned bank=0;bank<2;++bank) {
+        const uint32_t last=journal.bankLastSequence(bank);
+        if (!last || last>=journal.sequence() || last>limit || last>recoveryCursor) continue;
+        if (checkedBankGeneration[bank]!=last) {
+            // Reopen the card evidence before authorizing this generation,
+            // including after a reboot between close and the first erase.
+            if (!productionCardMatches() || !persistCountState() || !verifyCurrentSDCheckpoint() ||
+                !cardHasPassageTail(clean.tailEnd,clean.tailLength,clean.tailHash)) {
+                noteStorageIncident("SD_RELEASE_PROOF_FAILED");return;
+            }
+            checkedBankGeneration[bank]=last;return;
+        }
+        bool released;
+        if (clean.covers(journal.bankFirstSequence(bank)) && clean.covers(last)) {
+            released=journal.releaseCleanBankStep(bank,clean.first,clean.through);
+        } else {
+            BankReleaseProof proof;
+            released=journal.reclaimStep(bank,proof,progress);
+        }
+        if (released) {
+            progress={};
+            if (!trafficJournalDurable()) persistCountState();
+        }
+        health=storeHealth();archiveHealth=released?"OK":"RELEASING_CLOSED_DAY";return;
+    }
+    if (journal.sequence()<=limit && recoveryCursor>=journal.sequence() && journal.needsNightlyCheckpoint()) {
+        if (!journal.stageNightlyCheckpoint(now.unixtime(),bootId)) {health=storeHealth();archiveHealth="CHECKPOINT_FAILED";return;}
+    }
+    archiveHealth="OK";health=storeHealth();
+}
+
+void serviceTrafficJournal(const JournalCatchUp* catchUp) {
+    if (productionActive()) {serviceCleanNight();return;}
+    static decltype(journal)::ReclaimProgress progress{};
+    static uint32_t checkpointDate=0;
+    static bool haveRecord=false;
+    static traffic::JournalRecord record{};
+    if (productionBlocked()) { archiveWorker.invalidate(); haveRecord=false; progress={}; return; }
+    if(!opened){archiveWorker.invalidate();haveRecord=false;archiveHealth="FLASH_NOT_READY";return;}
+    if(!sdAvailable || !countsReady()){
+        archiveWorker.invalidate();haveRecord=false;progress={};
+        archiveHealth=sdAvailable?"WAITING_FOR_BASELINE":"SD_OFFLINE_FLASH_ONLY";return;
+    }
+    // Retiring the last bank containing this backlog disarms catch-up across reboots.
+    // Ordinary boots pass no override and avoid extra daytime SD or RTC access.
+    const bool backlog = catchUp && journal.oldestRetainedSequence() >= catchUp->firstSequence &&
+        journal.oldestRetainedSequence() <= catchUp->throughSequence &&
+        journal.sequence() >= catchUp->throughSequence && currentTimeMinute < catchUp->stopMinute;
+    if(currentTimeMinute>=360 && !backlog){
+        archiveWorker.invalidate();haveRecord=false;progress={};archiveHealth="DEFERRED_UNTIL_MIDNIGHT";return;
+    }
     if(millis()-lastArchiveMs<100)return;
     lastArchiveMs=millis();
-    traffic::JournalRecord record{};
-    if(!journal.readAfter(archivedThrough,record)){health=storeHealth();return;}
-    traffic::SdJournalArchive<fs::SDFS> archive(SD,recordingYear(),root(),session.floor);
-    if(!archive.storeVerified(record)){archiveHealth="SD_WRITE_VERIFY_FAILED_RETRY";return;}
-    archivedThrough=record.sequence;archiveHealth="OK";
-    // Reserve bank reuse for verified archives only. Retain the newest snapshot.
-    if(journal.availableSlots()<traffic::journalSlots/2) {
-        // Do not rescan hundreds of SD files after EACH backlog record. The
-        // cursor is only a scheduling gate; reclaim still independently verifies
-        // every record before committing an erase receipt.
-        for(unsigned bank=0;bank<2;++bank)
-            if(journal.bankLastSequence(bank) && archivedThrough>=journal.bankLastSequence(bank))journal.reclaim(bank,archive);
-        health=storeHealth();
+    if(!rtcReady || rtc.lostPower()){archiveWorker.invalidate();haveRecord=false;progress={};archiveHealth="WAITING_FOR_CLOCK";return;}
+    DateTime now=rtc.now();
+    if(!now.isValid() || now.year()!=recordingYear()){
+        archiveWorker.invalidate();haveRecord=false;progress={};archiveHealth="WAITING_FOR_CLOCK";return;
     }
+    const uint32_t date=now.year()*10000UL+now.month()*100UL+now.day();
+    const unsigned minute=now.hour()*60U+now.minute();
+    const bool daytimeCatchUp = backlog && date==catchUp->date && minute<catchUp->stopMinute;
+    if(minute>=360 && !daytimeCatchUp){
+        archiveWorker.invalidate();haveRecord=false;progress={};archiveHealth="WAITING_FOR_WINDOW";return;
+    }
+    archiveWorker.configure(recordingYear(),root(),session.floor);
+    if (!haveRecord) haveRecord=journal.readAfter(archivedThrough,record);
+    if (haveRecord) {
+        if (!archiveWorker.storeVerified(record)) {
+            archiveHealth = archiveWorker.pending()
+                ? (daytimeCatchUp ? "ARCHIVING_BEFORE_SHOW" : "ARCHIVING")
+                : "SD_WRITE_VERIFY_FAILED_RETRY";
+            return;
+        }
+        haveRecord=false;
+        archivedThrough=record.sequence;
+        archiveHealth=daytimeCatchUp ? "ARCHIVING_BEFORE_SHOW" : "OK";return;
+    }
+    // A full journal can still be read and retired after SD verification.
+    const auto journalState = journal.health();
+    if (journalState != traffic::JournalHealth::Ready && journalState != traffic::JournalHealth::Full) {
+        progress={};health=storeHealth();archiveHealth="FLASH_NOT_READY";return;
+    }
+    for(unsigned bank=0;bank<2;++bank){
+        const uint32_t last=journal.bankLastSequence(bank);
+        if(!last || last>=journal.sequence() || last>archivedThrough)continue;
+        uint32_t before=progress.slot;
+        if(journal.reclaimStep(bank,archiveWorker,progress)){progress={};archiveHealth="OK";}
+        else archiveHealth=(before!=progress.slot || journal.retiring() || archiveWorker.pending())?"VERIFYING_ARCHIVE":"RECLAIM_PENDING";
+        health=storeHealth();return;
+    }
+    if(checkpointDate!=date && journal.sequence()==archivedThrough && journal.needsNightlyCheckpoint()){
+        if(!journal.stageNightlyCheckpoint(now.unixtime(),bootId)){
+            health=storeHealth();archiveHealth="CHECKPOINT_FAILED";return;
+        }
+        checkpointDate=date;
+    }
+    archiveHealth="OK";health=storeHealth();
 }
 
 uint32_t journalCorrectionNonce(){initializeTrafficJournal();return opened?journal.correctionNonce():0;}
@@ -196,6 +534,7 @@ bool requestProductionSession() {
     sessionStatus="ARCHIVING_TEST";return true;
 }
 void serviceProductionSession() {
+    if (archiveWorker.busy()) return;
     if(sessionFault || productionActive())return;
     static uint32_t lastAttempt=0;
     if(millis()-lastAttempt<(productionRequested()?100UL:1000UL))return;
@@ -298,29 +637,28 @@ bool commitClosingCheckpoint() {
 
 void setupOccupancyRoutes() {
     server.on("/occupancy.html",HTTP_GET,[](AsyncWebServerRequest* request) {
+        if (productionActive()) { request->redirect("/");return; }
         request->send(request->beginResponse(200,"text/html",occupancyPage));
     });
     server.on("/occupancyJournal",HTTP_GET,[](AsyncWebServerRequest* request) {
         // Serve immutable verified SD records only. The browser combines the two
         // device streams; no network request or full-season scan runs in the detector.
         if(!productionActive() || !sdAvailable) {
-            const char* reason=productionActive() ? "SD storage is unavailable." :
-                "No active production session. This report uses production show records.";
-            auto* response=request->beginResponse(503,"text/plain",reason);
-            response->addHeader("Access-Control-Allow-Origin","*");
-            request->send(response);
-            return;
+            request->send(503,"text/plain","Production recovery files are unavailable.");return;
         }
         if(!request->hasParam("first")) {
-            char json[160];snprintf(json,sizeof(json),"{\"floor\":%lu,\"last\":%lu,\"device\":\"%s\"}",
-                (unsigned long)session.floor,(unsigned long)archivedThrough,THIS_MQTT_CLIENT);
+            char json[224];snprintf(json,sizeof(json),
+                "{\"floor\":%lu,\"last\":%lu,\"cleanThrough\":%lu,\"incident\":%lu,\"device\":\"%s\"}",
+                (unsigned long)session.floor,(unsigned long)rawVerifiedThrough,
+                (unsigned long)clean.through,(unsigned long)clean.incident,THIS_MQTT_CLIENT);
             auto* response=request->beginResponse(200,"application/json",json);
             response->addHeader("Access-Control-Allow-Origin","*");request->send(response);return;
         }
         uint32_t first=strtoul(request->getParam("first")->value().c_str(),nullptr,10);
         int count=request->hasParam("count")?request->getParam("count")->value().toInt():1;
-        if(first<session.floor || count<1 || count>16 || first>archivedThrough ||
-           static_cast<uint32_t>(count-1)>archivedThrough-first){request->send(400,"text/plain","Invalid archive range");return;}
+        const uint32_t latest=journal.sequence();
+        if(first<session.floor || count<1 || count>16 || first>latest ||
+           static_cast<uint32_t>(count-1)>latest-first){request->send(400,"text/plain","Invalid archive range");return;}
         auto* response=request->beginResponseStream("application/octet-stream");
         response->addHeader("Access-Control-Allow-Origin","*");
         for(int i=0;i<count;++i) {

@@ -1,21 +1,34 @@
 #include "traffic/Firmware.h"
-#include "traffic/DatedOccupancy.h"
+#include "traffic/LivePassage.h"
 
 // Extracted from the production baseline; behavior fixes are separate changes.
 
 
+namespace {
+bool dailyPending = false, showPending = false;
+unsigned long lastLiveRetry = 0;
+}
+
 void publishMQTT(const char *topic, const String &message, bool retainFlag) {
-    if (!countTopicPublishable(topic) || !mqttOnline()) return;
-    mqtt_client.publish(topic,message.c_str(),retainFlag);
-    if(productionActive() && strcmp(topic,MQTT_PUB_ENTER_CARS)==0 && officialCountDate()) {
-        traffic::EntranceReading reading;
-        reading.date=officialCountDate();reading.passages=officialDailyPassages();reading.stamp=rtc.now().unixtime();
-        char payload[48];reading.encode(payload);mqtt_client.publish(traffic::datedEntryTopic,payload,true);
-        reading.passages=totalDailyCars;
-        reading.encode(payload);
-        mqtt_client.publish(traffic::liveEntryTopic,payload,true);
-    }
-    start_MqttMillis=millis();
+    if (!countTopicPublishable(topic)) return;
+    const bool online = mqttOnline();
+    const bool sent = online && mqtt_client.publish(topic, message.c_str(), retainFlag);
+    if (online) start_MqttMillis = millis();
+    if (!retainFlag) return;
+
+    // These topics are absolute state. A reset or newer passage supersedes
+    // any failed value, so retry from the current counts rather than a FIFO.
+    if (strcmp(topic, MQTT_PUB_ENTER_CARS) == 0) dailyPending = !sent;
+    if (strcmp(topic, MQTT_PUB_SHOWTOTAL) == 0) showPending = !sent;
+}
+
+void retryLiveCountPublish() {
+    if (!(dailyPending || showPending)) return;
+    const unsigned long now = millis();
+    if (now - lastLiveRetry < 250UL || !mqttOnline() || !countsReady()) return;
+    lastLiveRetry = now;
+    if (dailyPending) publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars), true);
+    if (showPending) publishMQTT(MQTT_PUB_SHOWTOTAL, String(totalShowCars), true);
 }
 
 void publishMQTT(const char *topic, const String &message) {
@@ -31,9 +44,11 @@ void publishMQTT(const char *topic, const String &message) {
 void KeepMqttAlive() {
     publishPassageDebugState();
     publishTimingConfig();
+    detectCar(); // Drain captured edges between heartbeat publication groups.
     publishOperatingSettings();
     publishMQTT(MQTT_PUB_ALARM, carStuckAlarmActive ? "ALARM_ENTER_STUCK" : "CLEAR", true);
     publishCountHealth();
+    detectCar(); // Drain captured edges between heartbeat publication groups.
 
     // ---- Heartbeat (retained, ONLY here to prevent show spam) ----
     // GAL 25-11-22.3: keep firmware visible for dashboards (retained overwrite)
@@ -62,6 +77,7 @@ void KeepMqttAlive() {
             showStartY, showStartM, showStartD);
     // HA owns Config/showStartDate. Accepted value is published under State.
     publishRecordingCalendar();
+    detectCar(); // Drain captured edges between heartbeat publication groups.
     // Applied schedule values are published by the shared operating service.
 
     // Make sure Calendar branch exists & is retained on connect
@@ -102,6 +118,9 @@ void callback(char* topic, byte* payload, unsigned int length) {
     char message[181];memcpy(message,payload,length);message[length]='\0';
     if (strlen(message)!=length) return;
     if (handlePassageDebugCommand(topic,message)) return;
+    if (String(topic)==String(topic_base_path)+"/Config/ackStorageRecovery") {
+        acknowledgeStorageRecovery(message); return;
+    }
     if (handleOperatingCommand(topic,message)) return;
     String command(topic);
     if(command==String(topic_base_path)+"/Config/resetDaysRunning") {
@@ -117,4 +136,5 @@ void callback(char* topic, byte* payload, unsigned int length) {
 
 void applyOperatingDetector(int alarmMs,int detectMs) {
     carCounterTimeout=alarmMs;waitDuration=detectMs;
+    syncLiveDetectorSettings(detectMs,alarmMs);
 }

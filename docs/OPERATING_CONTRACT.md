@@ -46,8 +46,7 @@ and nightly reports use the separate official series. Car arch feedback remains 
 before show counting (at the delayed opening for Gate). Outside the recording
 window, persist the live count as a recovery checkpoint. Only eligible passages
 enter the official event logs, hourly buckets, season totals and nightly reports.
-Gate uses dated live totals for diagnostic occupancy outside show hours and dated
-official passages from show opening through the Gate cutoff.
+Gate uses the retained live entrance total minus its daily exits throughout the day.
 
 Physical beam sensing, occupancy/stuck-beam protection and alarms must continue
 working outside the logging window. Disabling logging must not disable sensing
@@ -143,9 +142,15 @@ The provisional occupancy buckets are **0–100 LIGHT, 101–145 MODERATE, and 1
 
 ### Occupancy availability across traffic levels
 
-Quiet intervals are normal on Sunday–Thursday. A count can stay unchanged for minutes while a device continues to publish fresh samples. Car must refresh the dated entry reading even without a new passage. Gate must keep publishing its exit count and heartbeat even when it cannot validate the entrance reading. An online heartbeat alone does not establish that Gate accepted the latest entrance sample.
+Car publishes its absolute running total on `Cars/EnterTotal`. Gate replaces its entrance reading on receipt and subtracts its own running exit total. Every accepted exit updates the signed balance, including after closing. Repeated entrance readings leave it unchanged.
 
-The required HA recovery behavior and replay cases for slow nights, typical busy nights and heavier bursts are recorded in the [park captain runbook](https://github.com/Gregovate/MSB-Show-Controls/blob/main/docs/operator_runbook.md#cars-in-park-during-slow-and-busy-shows). The November 29 incident is the regression case. The calculated fallback is a release requirement pending implementation and verification.
+At local day change both devices close the prior day and clear daily counts. Their scheduled resets still run at independently configured offsets. Gate's reset clears its exits and preserves Car's accepted entrances. Season counts survive both daily resets. The firmware schedule validator requires the effective counting window to finish by midnight.
+
+On reboot each counter restores its own verified checkpoint and reset date before publishing counts. Gate keeps its last same-day entrance balance across reconnect and accepts the first valid retained EnterTotal immediately. If Car was offline across a scheduled reset, the broker may still hold its previous total until Car republishes. Car republishes on a passage or its regular heartbeat. During a network outage its local exit log can still use the accepted baseline. Additional entrances during disconnection reach Gate with the next absolute snapshot. A physical passage during loss of device power cannot be reconstructed from these totals.
+
+The Show Controls sign traffic patch (commit 682d9abb5) checks MQTT availability separately and reads the existing count and traffic entities. A Gate balance can outlast its last entrance message; public guidance still needs online counters and current reports. The bridge's automatic closing sequence (461ce7176) is a separate schedule change. Neither sign patch changes the counter MQTT topics.
+
+HA displays Gate's fresh production balance. Closing changes admissions and reporting independently of occupancy.
 
 ### Sunday, November 29, 2026 field result
 
@@ -173,3 +178,48 @@ Preserve the exported totals of **722 entries and 724 exits**. The last entrance
 Car .31 and Gate .24 implement the date-matched cutover, show-only production recording, dated occupancy and weather-closure day adjustment. The release notes describe storage recovery, report evidence and field acceptance.
 
 At 11:26 AM Central on November 24, the devices reported Car `25.12.03.2-modular-test.31` and Gate `25.12.28.0-modular-test.24`. Both reported `productionSession=TEST`, the November 22 test calendar, journal and archive health OK, and zero dropped beam edges. Car reported one unassigned recovery event, Gate zero. This establishes the installed test baseline. Friday production acceptance is pending.
+
+## Passage logging and storage workload (December 3 operator clarification)
+
+The primary job is to count vehicles. Preserve December 2025 beam and arch timing, prompt OLED and MQTT count updates, counting through network outages, the existing recording windows and reset schedules, and accurate hourly, daily and season totals.
+
+EnterLog.csv on Car and ExitLog.csv on Gate are seasonal traffic-analysis logs with one row per recorded passage. Each can grow well beyond 20,000 rows. Append the passage once. Counting the next vehicle must never require reading, sorting, verifying or rewriting the accumulated log. ShowSummary.csv and ShowSummaryBuckets.csv accumulate roughly forty nightly rows. Preserve the official buckets independently from live daily totals.
+
+Keep season-wide analysis on the laptop or reporting system. Existing downloads, diagnostics, SD retries and journal maintenance must yield to counting. A scheduled maintenance window alone does not guarantee a bounded delay. A refactor preserves these priorities and does not introduce new storage workflows without operator agreement.
+
+Candidate source review: both passage handlers open the seasonal log for append and close it synchronously. Gate also calls count-state persistence and daily/show exports in its counting path. Car queues summary exports and performs immediate count-state persistence if flash commit fails. The candidate defers routine journal archive and bank reclamation to 00:00–05:59 local. Installed timing with large files remains unverified. Exercise back-to-back vehicles with logs well above 20,000 rows, slow or unavailable SD, and a concurrent existing download. Compare recorded passages, buckets, beam service intervals and live feedback against the baseline.
+
+## Passage capture and live MQTT acceptance, December 3
+
+Every qualified physical passage must advance its live counter once. Apply the existing production window to the captured passage time when assigning the official hourly, daily and season counts. A test or volunteer outside that window must still be observable. Preserve the December 2025 beam qualification, rearming and lamp timing, the immediate local count display, the existing MQTT topics and the scheduled resets.
+
+Slow SD writes, a season log of more than 20,000 rows, archive verification, a web download, sensor reads and a slow MQTT socket must not hold the passage detector or the next local count. With the broker reachable, independently observe each expected running total at the subscriber as cars pass. During a network outage keep capturing locally and publish the current absolute totals on reconnect. Repeated retained values must be safe for Gate occupancy. A final total alone cannot establish delivery timing. A zero ISR overflow count alone cannot establish that every qualified passage reached the counter.
+
+The installed 26.12.03.2 firmware and the 26.12.03.3 journal capacity candidate have not passed this acceptance. The bank rollover and full-journal regressions have separate tests. With the Car foreground deliberately stopped, the host exercised the actual live task's sample handler at one qualified forward passage every 1.8 seconds. On the 26th passage the 128-notice accounting queue would block a producer send at trace time 46,951 ms. The OLED had advanced 25 counts. This demonstrates a software limit under an injected stall. The number of real vehicles during the December 2 Gate gap remains unknown.
+
+The 26.12.03.4-review source records individual qualified passages with an invalid production clock in the existing undated recovery path. A healthy journal can retain the passage timing, and NVS independently retains the unassigned count. Missing count baselines also preserve off-hours crossings for review. Undated events do not enter official buckets automatically. Failed retained count writes are retried from current state after recovery, including a newer total or a scheduled reset. The retry represents the current total. It cannot provide a historical stream of broker receipts for an offline period.
+
+Gate's journal commit still precedes the live exit publication. The routine daily and season text exports now run after the handler and coalesce to the latest totals. If the flash write fails, the handler immediately attempts an independent SD checkpoint. The per-vehicle exit CSV append, the fallback checkpoint, and broker writes still run synchronously. Qualifying the next exit and delivering MQTT still depend on foreground progress. This source is for review and does not meet the real-time release requirement.
+
+Car's live task handles the arch and OLED. It can wait indefinitely on a full queue handed to the foreground. Dated accounting, its live MQTT publication, and the entrance CSV append also depend on foreground progress. The MQTT retry addresses a failed publish after foreground service resumes. This source is for review and does not meet the real-time release requirement.
+
+From the Car repository, run the independent host acceptance probe with `python tests/test_live_passage.py --stall-probe` in a host test environment with g++ available. It exits with an error if the producer would wait for the foreground during the 100-passage trace. The ordinary host suite tests the two-passage trace with the actual queue capacity. Both use the production sample handler and a simulated display and network.
+
+The spare Car Counter is the operational hot swap. It has the installed unit's IP and MQTT identity. Keep it available in its existing configuration. Host tests require neither counter, the live beam wiring nor the arch.
+
+For release, drive a known trace through the full path while storage is delayed and while the broker stalls and reconnects. Compare input passages, local acceptance, subscriber-receipt order and latency, individual passage evidence, and the recovered official buckets after a restart. Include two closely spaced vehicles, a held vehicle, reverse traffic, a show boundary and the scheduled reset. Record the worst observed delays under the tested traffic rate and storage load. An ESP32 timing run and physical arch observation remain outstanding.
+
+## December 3 passage priority candidate 26.12.03.5-review
+
+Both counters last reported 26.12.03.2 in the park. The following results are from host tests of the review branch.
+
+- Car's arch/OLED task and its dated accounting code consume independent cursors into the same 2,048-edge interrupt buffer. Each uses the existing passage policy. A change to the beam delay is recorded in the input stream so a delayed reader applies it to the correct vehicle. The arch task no longer sends an event to a full foreground queue. For 100 forward vehicles spaced 10 seconds apart, and again at 1.8 seconds apart, the host held accounting for the entire trace. The simulated OLED advanced once at each B-clear. Both accounting and the OLED ended at the same expected total, with zero raw-buffer drops.
+- Gate replays the original A-activation deadline when B was already blocked and foreground service missed that instant. In the 100-vehicle test at six cars per minute, B rose 60 ms after A, inside the 100 ms minimum. Counting resumed with the original timestamps and counted all 100. Gate sends the live exit and occupancy before its flash commit, refreshes the two OLED count rows, and then appends the CSV. Timing diagnostics follow the count.
+- Both seasonal passage files receive their existing CSV fields and CRLF in one append write per eligible crossing. The host verified the complete new row and the untouched 25,000-row prefix. The flash count checkpoint and fallback SD recovery path remain in use.
+- The archive worker copies or verifies one immutable record. The counting loop polls its result. An incomplete, failed, invalidated or mismatched work item cannot authorize reclamation. Once all victim records verify, the retained bank gets its recovery receipt. A service pass erases and verifies at most one 4 KiB sector. A restart can finish an interrupted authorized retirement from the existing receipt. The host injected passages while sectors were being retired and reopened copies of the flash at intermediate sector boundaries.
+- The existing MQTT connection attempts each socket write without a timed retry. A short or refused write closes that stream, allowing the existing reconnect and absolute-count republish paths to recover. The tradeoff under sustained backpressure is reconnecting instead of waiting in the count handler. Incoming fragmented packets are held until complete. Oversized incoming packets are skipped in bounded chunks under the current PubSubClient buffer limit. No second network identity is used. The socket test uses a real host socket pair, short incoming fragments and a deliberately full send buffer.
+- The interrupt buffer is finite. A blocked foreground can still delay the subscriber's observation of a later passage while the previous CSV append, an SD fallback checkpoint, first-use verification of a blank flash bank or another synchronous device operation is in progress. The fast Car display remains subject to a valid counting baseline and the dated reset boundary. The bench results establish the behavior under the tested inputs and do not establish installed display or subscriber latency. ESP32 build, real storage and subscriber timing remain open. The review candidate does not carry production timing sign-off.
+
+Each repository passed 54 host tests for this candidate, including power-cut recovery and the existing recording-window and reset cases. Both peer source checks passed.
+
+Run the host suites with `python -m unittest discover -s tests` from each checkout. Run `python tools/verify_modular.py --peer <other-checkout>` to verify shared source and the pinned device contracts.

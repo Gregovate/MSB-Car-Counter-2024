@@ -241,3 +241,13 @@ inline void noteUnqualifiedClock(){}
 #ifndef TRAFFIC_SESSION_TEST
 inline bool productionDateMatches(){return false;}
 #endif
+
+#ifndef TEST_SD_GUARD
+inline void observePassageAppend(uint32_t,uint32_t,const char*,size_t){}
+inline void noteStorageIncident(const char*) {}
+inline void sealCleanJournalDay(uint32_t,bool) {}
+inline bool acknowledgeStorageRecovery(const char*) {return false;}
+#endif
+#ifndef TEST_HOURLY_BUSY
+inline bool hourlyCsvBusy(){return false;}
+#endif

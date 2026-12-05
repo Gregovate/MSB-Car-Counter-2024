@@ -27,7 +27,10 @@ void loadPendingVehicles() {
     if (pendingLoaded) return;
     if (productionBlocked()) return;
     pendingLoaded=true;
-    pendingDurable=pendingPrefs.begin(productionActive() ? "traffic-prodpend" : "traffic-pending",false);
+    // ESP32 NVS namespace names have at most 15 characters.
+    constexpr char productionPending[] = "traffic-prdpend";
+    static_assert(sizeof(productionPending) <= 16, "NVS namespace exceeds 15 characters");
+    pendingDurable=pendingPrefs.begin(productionActive() ? productionPending : "traffic-pending",false);
     if (pendingDurable) pendingVehicles=pendingPrefs.getUInt("vehicles",0);
     uint32_t journalPending=journalPendingVehicles();
     if(journalPending>pendingVehicles)pendingVehicles=journalPending;
@@ -48,6 +51,10 @@ String countPath(const String& name) {
     return String(seasonFolder)+(name.startsWith("/") ? "" : "/")+name;
 }
 void reportCountFault(const char* fault) {
+    if (!strcmp(fault,"OK_FLASH_SD_PENDING") || !strcmp(fault,"SAVE_FAILED_OPEN") ||
+        !strcmp(fault,"SAVE_FAILED_VERIFY") || !strcmp(fault,"SAVE_FAILED_FLASH_AND_SD") ||
+        !strcmp(fault,"CLOSED_DAY_SAVE_FAILED_KEEP_CHECKPOINT"))
+        noteStorageIncident("COUNT_CHECKPOINT_WRITE_FAILED");
     if (strcmp(countFault,fault)!=0) {
         Serial.printf("Count persistence: %s\n",fault);
         publishMQTT(MQTT_DEBUG_LOG,String("Count persistence: ")+fault);
@@ -166,6 +173,7 @@ void noteFreshCountFolder() {
 void reportHourlyExportStatus(const char* status) {
     // Latch current health separately from the offline event queue. Both devices
     // repeat this value after connection; no old count messages are replayed.
+    if (strstr(status,"FAILED") || strstr(status,"KEEP_FILE")) noteStorageIncident("HOURLY_EXPORT_FAILED");
     hourlyExportHealth=status;
     publishMQTT((String(topic_base_path)+"/System/hourlyExport").c_str(),hourlyExportHealth,true);
 }
@@ -268,12 +276,11 @@ bool restoreCountState() {
     dayOfMonth=lastDayOfMonth=today%100;
     daysRunning=recordingDaysRunning();
     flagDailyShowStartReset=showResetDate==today;
-    if (persistCountState()) {
-        // Inspect the resulting copies, not pre-migration validation flags.
+    // A successful SD save can still report a failed journal. Preserve that fault.
+    if (persistCountState() && strcmp(countFault,"OK")==0) {
         traffic::CountRecord afterA{},afterB{};
-        if (readCountRecord(0,afterA) && readCountRecord(1,afterB))
-            reportCountFault("OK");
-        else reportCountFault("RECOVERED_ONE_VALID_COPY_CHECK_SD");
+        if (!readCountRecord(0,afterA) || !readCountRecord(1,afterB))
+            reportCountFault("RECOVERED_ONE_VALID_COPY_CHECK_SD");
     }
     return true;
 }
@@ -321,10 +328,21 @@ bool checkpointCountState(bool exportSD) {
     return true;
 }
 
+// The rollover writes an independently readable SD checkpoint. On recovery
+// it may legitimately be newer than the flash snapshot of a full bank.
+bool verifyCurrentSDCheckpoint() {
+    traffic::CountRecord stored{};
+    if (!countsReady() || !sdAvailable || countSlot<0 || !sdCheckpointKnown ||
+        savedCounts.date!=countDate || savedCounts.daily!=static_cast<uint32_t>(totalDailyCars) ||
+        savedCounts.show!=static_cast<uint32_t>(totalShowCars)) return false;
+    if (readCountRecord(countSlot,stored) && !memcmp(&stored,&savedCounts,sizeof(stored))) return true;
+    return readCountRecord(1-countSlot,stored) && !memcmp(&stored,&savedCounts,sizeof(stored));
+}
+
 bool persistCountState(){return checkpointCountState(true);}
 bool commitCountJournal(){return checkpointCountState(false);}
 
-void serviceCountState() {
+void serviceCountState(bool allowPeriodicCheckpoint) {
     if (productionBlocked()) return;
     if (!countReady) {
         if (!retryClockRestore || !countToday()) return;
@@ -340,6 +358,11 @@ void serviceCountState() {
     uint32_t today=countToday();
     if (!today || today<countDate) { reportCountFault("CLOCK_INVALID_OR_BACKWARD"); return; }
     if (today>countDate) {
+        const uint32_t closingDate = countDate;
+        bool hadOfficial = false;
+        for (auto bucket : officialHourly) if (bucket) hadOfficial = true;
+        const bool outputsComplete = officialCountsComplete && !pendingVehicles &&
+            (!hadOfficial || (flagDailyShowSummarySaved && hourlyExportHealth=="OK" && !hourlyCsvBusy()));
         if (today/10000==countDate/10000) {
             // Archive the exact closed day before either alternating checkpoint
             // can be replaced. Failed archive blocks new checkpoints, not sensing.
@@ -362,11 +385,13 @@ void serviceCountState() {
         flagDaysRunningReset=false;
         daysRunning=recordingDaysRunning();
         dayOfMonth=lastDayOfMonth=today%100;
-        persistCountState();
+        const bool saved = persistCountState();
+        if (productionActive() && closingDate/10000==today/10000)
+            sealCleanJournalDay(closingDate, saved && outputsComplete && !strcmp(countFault,"OK"));
         saveDailyTotal(); saveShowTotal(); saveDayOfMonth();
     }
     static unsigned long lastRetry=0;
-    if (millis()-lastRetry>=5000UL) { lastRetry=millis(); persistCountState(); }
+    if (allowPeriodicCheckpoint && millis()-lastRetry>=5000UL) { lastRetry=millis(); persistCountState(); }
 }
 
 bool resetCountsForShow() {
@@ -420,7 +445,15 @@ bool writeHourlyExport(const String& path, const String& content) {
     size_t n=f ? f.print(content) : 0;
     f.flush(); f.close();
     File check=recordingOpen(pending,FILE_READ);
-    bool ok=check && check.size()==content.length() && n==content.length() && check.readString()==content;
+    // Compare exactly the bytes we wrote. Stream::readString() performs a
+    // timed read at EOF, holding up beam processing after each show car.
+    bool ok=check && check.size()==content.length() && n==content.length();
+    uint8_t block[128];
+    for (size_t pos=0; ok && pos<n;) {
+        const size_t length=(n-pos < sizeof(block)) ? n-pos : sizeof(block);
+        ok=check.read(block,length)==length && memcmp(block,content.c_str()+pos,length)==0;
+        pos+=length;
+    }
     check.close();
     if (!ok) {
         reportHourlyExportStatus("WRITE_VERIFY_FAILED");

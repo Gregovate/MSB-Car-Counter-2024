@@ -22,6 +22,7 @@ class ProductionSession(unittest.TestCase):
 #include "traffic/SdJournalArchive.h"
 namespace fs {using SDFS=Sd;}
 auto& journal=nativeJournal;
+struct {bool busy()const{return false;}} archiveWorker;
 const char* root(){return "CC";}
 const char* storeHealth(){return "OK";}
 const char* health="OK";

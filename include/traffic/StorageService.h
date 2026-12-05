@@ -14,9 +14,15 @@ void saveDailyTotal();
 void saveShowTotal();
 void saveDayOfMonth();
 void saveDaysRunning();
+bool hourlyCsvBusy();
 void saveHourlyCounts();
 void saveDailyShowSummary();
 void getSavedValuesOnReboot();
 void checkAndCreateFile(const String &fileName, const String &header = "");
 void createAndInitializeHourlyFile(const String &fileName);
 void initSDCard();
+
+void queuePassageExports(bool official);
+void servicePassageExports();
+void onHourlyCsvHeartbeat();
+void serviceHourlyCsv();

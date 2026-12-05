@@ -33,4 +33,5 @@ int main(){
  SdJournalArchive<Filesystem> wrongYear(fs,2027,"CC");assert(!wrongYear.storeVerified(r));
  SdJournalArchive<Filesystem> wrongRoot(fs,2026,"../data");assert(!wrongRoot.storeVerified(r));
  std::cout<<"PASS: 320 short-write positions, readback/rename failure, retry, duplicate prevention, conflict preservation and recording-year guard\n";
+ return 0;
 }

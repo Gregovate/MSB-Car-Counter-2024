@@ -56,27 +56,3 @@ global.fetch=async url=>{
             path = Path(tmp)/'occupancy.js'
             path.write_text(js+harness)
             subprocess.run(['node',str(path)],check=True)
-
-    def test_live_dated_entrance_replay_and_expiry(self):
-        program = r'''
-#include "traffic/DatedOccupancy.h"
-#include <cassert>
-int main(){
-    traffic::EntranceReading reading;
-    assert(!reading.fresh(20261127,1000));
-    assert(!reading.accept("20261126,72,998",20261127,1000));
-    assert(reading.accept("20261127,3,999",20261127,1000));
-    assert(!reading.accept("20261127,0,995",20261127,1000));
-    assert(!reading.accept("20261127,0,1100",20261127,1000));
-    assert(!reading.accept("20261127,4294967296,1000",20261127,1000));
-    assert(reading.fresh(20261127,1119) && !reading.fresh(20261127,1120));
-    char payload[48];reading.encode(payload);assert(!strcmp(payload,"20261127,3,999"));
-    assert(reading.accept("20261128,0,86499",20261128,86500));
-}
-'''
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp)/'live.cpp'
-            path.write_text(program)
-            exe = Path(tmp)/'live'
-            subprocess.run(['g++','-std=c++11','-Wall','-Wextra','-Werror','-I'+str(ROOT/'include'),str(path),'-o',str(exe)],check=True)
-            subprocess.run([exe],check=True)

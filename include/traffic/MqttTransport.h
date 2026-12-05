@@ -14,4 +14,5 @@ void publishHourlySnapshot();
 // Connection handshake runs separately; all other MQTT operations stay on loop.
 bool mqttConnectionBusy();
 bool mqttOnline();
+void serviceConnectedBroker();
 bool pollMqttConnection(const char* user,const char* password);

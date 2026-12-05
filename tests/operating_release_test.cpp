@@ -169,5 +169,14 @@ int main() {
     assert(totalDailyCars==20);vehicle();
     handleOperatingCommand("msb/traffic/TestCounter/Config/countCorrection","20261127220000,daily,20");
     assert(totalDailyCars==21);
+    auto seasonBefore=totalShowCars;
+    auto hourlyBefore=officialDailyPassages();
+    rtc.current=DateTime(2026,11,27,22,0,1);
+    const char* add="20261127220001,dailyAdd,1";
+    handleOperatingCommand("msb/traffic/TestCounter/Config/countCorrection",add);
+    assert(totalDailyCars==22 && totalShowCars==seasonBefore && officialDailyPassages()==hourlyBefore);
+    vehicle();
+    handleOperatingCommand("msb/traffic/TestCounter/Config/countCorrection",add);
+    assert(totalDailyCars==23);
     std::cout<<"PASS: actual operating service, HA offsets, SD fallback, seven-car reboot, normal/15/30 extensions, volunteers, summary retries, replay protection\n";
 }

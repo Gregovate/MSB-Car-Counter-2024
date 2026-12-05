@@ -1,4 +1,6 @@
+#include "traffic/LivePassage.h"
 #include "traffic/Firmware.h"
+#include "traffic/LivePassage.h"
 #include "traffic/JournalProvisioning.h"
 #include "secrets.h"
 
@@ -82,11 +84,14 @@ void MQTTreconnect() {
         Serial.printf("Connected to MQTT server: %s\n", mqtt_Server);
 
         // Display connection status
-        display.setTextSize(1);
-        display.setTextColor(WHITE);
-        display.setCursor(0,line5);
-        display.println("MQTT Connect");
-        display.display();
+        {
+            CounterDisplayLock frame;
+            display.setTextSize(1);
+            display.setTextColor(WHITE);
+            display.setCursor(0,line5);
+            display.println("MQTT Connect");
+            display.display();
+        }
 
         Serial.println("connected!");
         Serial.println("Waiting for Car");
@@ -99,6 +104,7 @@ void MQTTreconnect() {
 
         publishMQTT(MQTT_PUB_HELLO, helloPayload, true);
 
+        publishCurrentBeamLevels(true); // Replace any retained pre-disconnect beam states.
         publishEnvironmentState(); // Never publish startup/failure sentinels.
         publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars), true);
         publishMQTT(MQTT_PUB_SHOWTOTAL, String(totalShowCars), true);
@@ -137,8 +143,8 @@ void MQTTreconnect() {
 
         mqtt_client.subscribe((String(topic_base_path)+"/Config/operatingSettings").c_str());
                 mqtt_client.subscribe((String(topic_base_path)+"/Config/countCorrection").c_str());
+                mqtt_client.subscribe((String(topic_base_path)+"/Config/ackStorageRecovery").c_str());
                 mqtt_client.subscribe((String(topic_base_path)+"/Config/showStartDate").c_str());
-                KeepMqttAlive();
 
                 // Log subscriptions
         Serial.println("Subscribed to MQTT topics.");
@@ -157,17 +163,24 @@ void MQTTreconnect() {
         Serial.printf("Failed to connect to MQTT server: %s (rc=%d)\n",
                       mqtt_Server, mqtt_client.state());
 
-        display.setTextSize(1);
-        display.setTextColor(WHITE);
-        display.setCursor(0, line6);
-        display.println("MQTT Error");
-        display.display();
+        {
+            CounterDisplayLock frame;
+            display.setTextSize(1);
+            display.setTextColor(WHITE);
+            display.setCursor(0, line6);
+            display.println("MQTT Error");
+            display.display();
+        }
     }
 }
 
 void checkWiFiConnection() {
     if (WiFi.status()!=WL_CONNECTED) { setup_wifi();return; }
     if (!mqttOnline()) MQTTreconnect();
-    else mqtt_client.loop();
+    else serviceConnectedBroker();
 }
 
+void serviceConnectedBroker() {
+    espCarCounter.setReceiveLimit(mqtt_client.getBufferSize());
+    mqtt_client.loop();
+}

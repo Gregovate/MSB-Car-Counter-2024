@@ -26,6 +26,10 @@ public:
             started=true;rawA=a=nextA;rawB=b=nextB;changedA=changedB=now;sink(now,a,b);return;
         }
         advance(now,debounceMs,sink);
+        // A raw falling B starts its debounce interval. Evaluate the still-high
+        // stable B now, so a due forward qualification gets its red indication
+        // before the later debounced B-clear can accept the vehicle.
+        if(rawB && !nextB && b) sink(now,a,b);
         if(rawA!=nextA){rawA=nextA;changedA=now;}
         if(rawB!=nextB){rawB=nextB;changedB=now;}
     }

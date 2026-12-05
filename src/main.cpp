@@ -8,6 +8,27 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.12.04.1-review — Clear the approved Dec 4 Car backlog at boot and retain overnight patrol counts.
+ * 26.12.03.7-review — Release certified clean days overnight and retain SD failures for inspection.
+ * 26.12.03.5-review — Separate arch/display from the accounting cursor; timestamp beam setting changes.
+ *                   Bound MQTT socket service, SD archive work and flash retirement; append each CSV row once.
+ * 26.12.03.3 — Let the archive worker safely reclaim a full journal after a refused append.
+ * 26.12.03.2 — Display scheduled and in-progress SD archiving with a neutral status.
+ * 26.12.03.1 — Fix pending-count NVS namespace and preserve SD-only restore faults.
+ * 26.12.02.1 — Archive and reclaim the flash journal only from midnight to 6 AM local time.
+ * 26.12.01.3 — Publish accepted entrances before flash and retry failed live count writes; send one reconnect heartbeat.
+ * 26.12.01.2 — Publish current debounced beam levels and support journaled dailyAdd,1.
+ * 26.11.30.7 — Live passage GPIO and OLED feedback independent of archival processing.
+ * 26.11.30.6 — Clock the idle arch pattern independently of foreground storage and MQTT.
+ * 26.11.30.5 — Service beams during heartbeat and release a stopped car before alarm telemetry.
+ * 26.11.30.4 — Size the passage debug timestamp buffer for the RTC fields.
+ * 26.11.30.3 — Restore green on A and show the accepted count before flash verification.
+ * 26.11.30.2 — Start pending hourly CSV exports only on the scheduled 30-second heartbeat.
+ * 26.11.29.1 — Keep the original A deadline across short gaps and prioritize local passage feedback.
+ * 26.11.28.6 — Refresh the OLED at each accepted green arch transition.
+ * 26.11.28.5 — Combine original A-trip timing, split-passage recovery and verified SD logging.
+ * 26.11.28.4 — Recover a short A-only gap before a qualified forward crossing.
+ * 26.11.28.1 — Save and verify dated passage diagnostics on SD; report save failures.
  * 26.11.27.3 — Only qualified forward passages interrupt the idle arch pattern.
  *
  * 26.11.27.2 — Restore all-day hourly MQTT counts and isolate production CSV exports.
@@ -159,17 +180,17 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.11.27.3";
+const char FWVersion[] = "26.12.04.1-review";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"
 #include "traffic/JournalProvisioning.h"
+#include "traffic/CarDec4Boot.h"
 
 void setup() {
     Serial.begin(115200);
     pinMode(firstBeamPin, INPUT_PULLDOWN);pinMode(secondBeamPin, INPUT_PULLDOWN);
     initializeBeamCapture(firstBeamPin,secondBeamPin);
-    initializeTrafficJournal();
     initializeProductionSession();
     ElegantOTA.setAutoReboot(true);
     ElegantOTA.setFilesystemMode(false); // Internal data contains the traffic journal; firmware OTA remains enabled.
@@ -214,6 +235,10 @@ void setup() {
         } else {
         rtcReady = true;   // GAL 25-11-22
     }
+
+    // The date-scoped cutover runs before the normal journal writer opens.
+    serviceCarDec4Boot();
+    initializeTrafficJournal();
 
     // Get NTP time from Time Server 
     configTzTime("CST6CDT,M3.2.0,M11.1.0", ntpServer);
@@ -336,22 +361,36 @@ void setup() {
 }
 
 void loop() {
+    beginLiveDetection();
     detectCar(); // Beam sampling precedes all foreground maintenance.
+    retryLiveCountPublish();
+    if (passageNeedsPromptService()) {
+        if (mqttOnline()) serviceConnectedBroker(); // Service the connected broker during a passage.
+        serviceIdleArchPattern(); // Keep the normal pattern for unqualified traffic.
+        delay(1); // Yield one scheduler tick, then drain again at the top.
+        return;
+    }
     updateRecordingCalendar();
     // Retry durable saves and roll full dates even when no vehicle arrives.
     serviceCountState();
     detectCar();
+    if (passageNeedsPromptService()) return;
 
     // GAL 25-11-22.4: keepalive on its own clock (not starved by other publishes)
     if (millis() - lastKeepAliveMillis >= (unsigned long)mqttKeepAlive * 1000UL) {
         lastKeepAliveMillis = millis();
+        onHourlyCsvHeartbeat();
         KeepMqttAlive();
+        detectCar();
+        if (passageNeedsPromptService()) return;
     }
 
     // Run SD health check every 60 seconds GAL 25-11-23.2
     if (millis() - lastSdCheck > 60000UL) {
         lastSdCheck = millis();
         checkSdHealth();
+        detectCar();
+        if (passageNeedsPromptService()) return;
     }
     DateTime now = rtc.now();
 
@@ -361,14 +400,23 @@ void loop() {
 
     readTempandRH(); // Get Temperature and Humidity
     detectCar();
+    if (passageNeedsPromptService()) return;
 
     ElegantOTA.loop();        // Keep OTA Updates Alive
 
-    updateDisplay();
+    // The clock has one-second resolution. Accepted counts redraw directly
+    // inside countTheCar(), independently of this background refresh.
+    static unsigned long lastClockFrame=0;
+    if (millis()-lastClockFrame>=1000UL) {
+        lastClockFrame=millis();
+        updateDisplay();
+    }
     detectCar();
+    if (passageNeedsPromptService()) return;
 
     checkWiFiConnection();
     detectCar();
+    if (passageNeedsPromptService()) return;
 
     static unsigned long lastPreferCheck = 0;
     if (millis() - lastPreferCheck > 60000UL) {   // check once per minute
@@ -378,6 +426,7 @@ void loop() {
 
     timeTriggeredEvents();
     detectCar();
+    if (passageNeedsPromptService()) return;
 
     // Let vehicle detection own the outputs as soon as either beam is active.
     serviceIdleArchPattern();
@@ -391,8 +440,9 @@ void loop() {
     serviceJournalProvisioning();
     if(!journalProvisioningActive())serviceJournalInspection();
     detectCar();
+    if (passageNeedsPromptService()) return;
     serviceProductionSession();
     serviceTrafficJournal();
     detectCar();
+    if (!passageNeedsPromptService()) servicePassageExports();
 }
-

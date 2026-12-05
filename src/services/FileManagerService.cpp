@@ -1,5 +1,6 @@
 #include "traffic/Firmware.h"
 #include "traffic/FileManagerPage.h"
+#include "traffic/CarDec4Boot.h"
 #include "traffic/DailyReportPage.h"
 
 // A page visit opens the active recording season, not the machine's date/year.
@@ -25,12 +26,12 @@ void setupFileManagerRoutes() {
         snprintf(payload,sizeof(payload),
             "{\"device\":\"%s\",\"firmware\":\"%s\",\"seasonFolder\":\"%s\","
             "\"sdAvailable\":%s,\"countsReady\":%s,\"journalHealth\":\"%s\","
-            "\"journalArchive\":\"%s\",\"journalFreeRecords\":%lu,"
-            "\"beamCaptureHealth\":\"%s\",\"beamCaptureDropped\":%lu,\"daily\":%d,\"show\":%d}",
+            "\"journalArchive\":\"%s\",\"dec4Cleanup\":\"%s\",\"journalFreeRecords\":%lu,"
+            "\"beamCaptureHealth\":\"%s\",\"beamCaptureDropped\":%lu,\"passageDebugSaveFailures\":%lu,\"daily\":%d,\"show\":%d}",
             THIS_MQTT_CLIENT,FWVersion,activeSeason.c_str(),sdAvailable?"true":"false",
-            countsReady()?"true":"false",trafficJournalHealth(),trafficJournalArchiveHealth(),
+            countsReady()?"true":"false",trafficJournalHealth(),trafficJournalArchiveHealth(),carDec4BootStatus(),
             static_cast<unsigned long>(trafficJournalFreeRecords()),beamCaptureHealth(),
-            static_cast<unsigned long>(beamCaptureDropped()),totalDailyCars,totalShowCars);
+            static_cast<unsigned long>(beamCaptureDropped()),static_cast<unsigned long>(passageDebugSaveFailures()),totalDailyCars,totalShowCars);
         auto* response=request->beginResponse(200,"application/json",payload);
         response->addHeader("Cache-Control","no-store");request->send(response);
     });

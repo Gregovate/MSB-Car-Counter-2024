@@ -8,8 +8,23 @@ const traffic::CountRecord* latestTrafficSnapshot();
 bool appendTrafficSnapshot(const traffic::CountRecord& counts);
 bool appendUndatedTraffic(uint32_t pending);
 uint32_t journalPendingVehicles();
-void serviceTrafficJournal();
+// Only a device-specific recovery build may supply a dated backlog to retire.
+struct JournalCatchUp {
+    uint32_t date;
+    unsigned stopMinute;
+    uint32_t firstSequence;
+    uint32_t throughSequence;
+};
+void serviceTrafficJournal(const JournalCatchUp* catchUp = nullptr);
 void publishTrafficJournalHealth();
+void beginSDMonitoring();
+void observePassageAppend(uint32_t date,uint32_t end,const char* row,size_t length);
+void noteStorageIncident(const char* reason);
+const char* storageCardHealth(const char* probe);
+void sealCleanJournalDay(uint32_t date, bool outputsComplete);
+bool acknowledgeStorageRecovery(const char* token);
+
+bool journalArchiveBusy();
 const char* trafficJournalHealth();
 bool trafficJournalDurable();
 void setTrafficVehicleEvent(uint32_t endMs,uint32_t passageMs,uint32_t followMs,uint32_t brokenMs,uint32_t betweenMs,uint32_t clearBeforeMs=0);

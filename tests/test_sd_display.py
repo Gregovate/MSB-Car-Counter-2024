@@ -9,6 +9,9 @@ class SdDisplay(unittest.TestCase):
 #include <string>
 #include <vector>
 inline std::string occupancyText(){return "3";}
+void lockCounterDisplay(){}
+void unlockCounterDisplay(){}
+int liveDisplayCount(int n){return n;}
 #define WHITE 1
 #define BLACK 0
 bool sdAvailable=false,ready=true;
@@ -41,5 +44,5 @@ int main(){
   with tempfile.TemporaryDirectory() as tmp:
    p=Path(tmp);(p/'traffic').mkdir();(p/'traffic/Firmware.h').write_text(header)
    (p/'test.cpp').write_text('#include "'+str(ROOT/'src/services/DisplayService.cpp')+'"\n'+harness)
-   subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I'+str(p),str(p/'test.cpp'),'-o',str(p/'test')],check=True)
+   subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I'+str(p),'-I'+str(ROOT/'include'),str(p/'test.cpp'),'-o',str(p/'test')],check=True)
    subprocess.run([str(p/'test')],check=True)
