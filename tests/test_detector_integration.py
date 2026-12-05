@@ -10,6 +10,7 @@ class DetectorIntegration(unittest.TestCase):
         header=r'''#pragma once
 #include <string>
 #include <cstring>
+#include <cstdint>
 #include <cstdio>
 #include <vector>
 #include <cassert>
@@ -18,6 +19,7 @@ class DetectorIntegration(unittest.TestCase):
 #define HIGH 1
 struct String:std::string {
  using std::string::string;
+ String substring(size_t a,size_t b)const{return substr(a,b-a);}
  String(const std::string&s):std::string(s){}
  String(unsigned int n):std::string(std::to_string(n)){}
  String(int n):std::string(std::to_string(n)){}
@@ -46,6 +48,29 @@ void publishMQTT(const char*t,const String&s,bool r=false){messages.push_back({t
 bool online=true;
 bool mqttOnline(){return online;}
 struct Client {int getBufferSize(){return 256;}bool setBufferSize(int){return true;}} mqtt_client;
+const char* seasonFolder="/CC/2026";
+#define FILE_APPEND "a"
+#define FILE_READ "r"
+bool sdAvailable=true, corruptRead=false;
+std::string disk, lastPath;
+struct File {
+ bool ok=true;
+ size_t pos=0;
+ operator bool()const{return ok;}
+ size_t size()const{return disk.size();}
+ size_t write(uint8_t c){disk.push_back(c);return 1;}
+ size_t write(const uint8_t* p,size_t n){disk.append(reinterpret_cast<const char*>(p),n);return n;}
+ void flush(){} void close(){}
+ bool seek(size_t n){pos=n;return true;}
+ size_t read(uint8_t* p,size_t n){memcpy(p,disk.data()+pos,n);if(corruptRead)p[0]^=1;pos+=n;return n;}
+};
+File recordingOpen(const String& path,const char*){lastPath=path;return {};}
+struct DateTime {
+ int year()const{return 2026;} int month()const{return 11;} int day()const{return 28;}
+ int hour()const{return 20;} int minute()const{return 23;} int second()const{return 42;}
+};
+bool countEventClockValid(){return true;}
+DateTime countEventTime(){return {};}
 String bootTimestamp="2026-11-17 12:00:00";
 String getRtcTimestamp(){return "2026-11-17 12:01:00";}
 void stopIdleArchPattern();
@@ -90,8 +115,18 @@ int main(){
  sample(0,0,105000);assert(totalDailyCars==30);
  unsigned before=events();handlePassageDebugCommand("msb/traffic/CarCounter/Config/passageDebug","OFF");
  forward(110000);assert(totalDailyCars==31 && events()==before);
- handlePassageDebugCommand("msb/traffic/CarCounter/Config/passageDebug","ON");resetPassageDebugConnection();assert(!passageDebug);
- assert(messages.back().payload=="OFF");
+ handlePassageDebugCommand("msb/traffic/CarCounter/Config/passageDebug","ON");resetPassageDebugConnection();assert(passageDebug);
+ assert(messages.back().payload=="ON");
+ assert(lastPath=="/CC/2026/PassageDebug-2026-11-28.jsonl");
+ assert(disk.find("2026-11-28 20:23:42")!=std::string::npos);
+ size_t old=disk.size();
+ online=false;reverse(120000);forward(130000);
+ assert(disk.substr(old).find("REJECT")!=std::string::npos);
+ assert(disk.substr(old).find("ACCEPT")!=std::string::npos);
+ sdAvailable=false;reverse(140000);assert(passageDebugSaveFailures()==1);
+ sdAvailable=true;corruptRead=true;reverse(150000);assert(passageDebugSaveFailures()==2);
+ corruptRead=false;reverse(160000);assert(passageDebugSaveFailures()==2);
+ online=true;
  // All raw transitions arrive while foreground storage is stalled.
  unsigned beforeStall=totalDailyCars;
  for(unsigned i=0;i<100;++i){unsigned t=2000000+i*1300;captureForLater(t,1,0);captureForLater(t+200,1,1);captureForLater(t+900,0,1);captureForLater(t+1100,0,0);}

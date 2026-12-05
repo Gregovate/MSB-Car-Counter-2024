@@ -48,7 +48,19 @@ separated from a vehicle with these two beams alone. Tests reject defined
 walking-length/no-overlap patterns; live pedestrian exclusion still requires
 field validation. Do not claim that all people have been proved excluded.
 
-## MQTT debug contract
+## Current recording behavior (26.11.28.1)
+
+Turn Passage Debug ON once. Each completed ACCEPT or REJECT appends one JSON object to
+`PassageDebug-YYYY-MM-DD.jsonl` in the active season directory, including during MQTT
+outages. In Files, choose Current season, enter the filename and select Download.
+Each record contains captured local start/end time, boot, event number, decision,
+reason, timing and counts. Invalid RTC events go in PassageDebug-undated.jsonl.
+The Files health panel and retained State/passageDebugSaveFailures topic report
+failed writes or readback checks since boot. OFF stops new records. A reboot
+starts a new diagnostic session with recording off and the failure counter zero.
+Previously streamed events cannot be reconstructed by installing this version.
+
+## Original .15 MQTT debug contract
 
 - Command: `msb/traffic/CarCounter/Config/passageDebug`, exact ON/OFF, non-retained.
 - Acknowledged mode: `msb/traffic/CarCounter/State/passageDebug`, retained ON/OFF.
