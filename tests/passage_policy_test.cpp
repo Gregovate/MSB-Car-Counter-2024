@@ -22,11 +22,46 @@ int main(){
   update(p,true,false,t);update(p,false,false,t+200);assert(!p.accepted);
   update(p,false,true,t+500);update(p,false,false,t+700);assert(!p.accepted);
  }
- update(p,true,false,35000);update(p,true,true,35200);update(p,false,true,35400);
- update(p,false,false,35600);assert(!p.accepted && !strcmp(p.reason,"SHORT_OVERLAP"));
- // Long A alone must not satisfy the overlap requirement.
- update(p,true,false,40000);update(p,true,true,50000);update(p,false,true,50100);
- update(p,false,false,51000);assert(!p.accepted && !strcmp(p.reason,"SHORT_OVERLAP"));
+ // Compare the 2025 predicate at every millisecond with sparse edge replay.
+ // A starts at 0. An A-clear/B-rise handoff on the same tick is forward.
+ for(uint32_t wait : {50U,500U,950U}) {
+  for(uint32_t rise : {50U,100U,300U,499U,500U,700U,950U}) {
+   for(uint32_t hold : {50U,99U,100U,199U,200U,201U,499U,500U}) {
+    for(uint32_t overlapTime : {0U,30U,600U}) {
+     PassagePolicy q;q.update(false,false,0,100,wait);q.update(true,false,10,100,wait);
+     q.update(overlapTime>0,true,10+rise,100,wait);
+     if(overlapTime && overlapTime<hold) q.update(false,true,10+rise+overlapTime,100,wait);
+     q.update(overlapTime>hold,false,10+rise+hold,100,wait);
+     bool expected=false;
+     for(uint32_t age=rise;age<rise+hold;++age)
+      if(age>=100 && age>=wait) expected=true;
+     // With A still occupied, an early B clear keeps the attempt pending.
+     if (!expected && overlapTime > hold) {
+      assert(q.active && !q.finished && !q.qualified);
+      q.update(false,false,11+rise+hold,100,wait);
+     }
+     assert(q.finished && q.accepted==expected);
+    }
+   }
+  }
+ }
+ // Multiple short B pulses may precede qualification. A held alone
+ // across the deadline does not qualify; B rising later does.
+ PassagePolicy pulses;
+ auto pulse = [&](bool a, bool b, uint32_t t){ update(pulses,a,b,t); };
+ pulse(false,false,0);pulse(true,false,10);
+ pulse(true,true,110);pulse(true,false,220);
+ pulse(true,true,320);pulse(true,false,510);
+ pulse(true,false,610);
+ assert(!pulses.qualified && !pulses.finished && pulses.active);
+ pulse(true,true,710);pulse(true,false,810);
+ assert(pulses.finished && pulses.accepted && pulses.followMs==100);
+ pulse(true,true,910);pulse(false,false,1010);assert(!pulses.finished);
+ // Clearing both before qualification separates the next B-first passage.
+ pulse(true,false,2010);pulse(true,true,2210);pulse(true,false,2310);
+ pulse(false,false,2410);assert(pulses.finished && !pulses.accepted);
+ pulse(false,true,2610);pulse(false,false,3810);
+ assert(pulses.finished && !pulses.accepted);
  // Hold longer than alarm timeout: still pending, then one final acceptance.
  update(p,true,false,60000);update(p,true,true,60200);update(p,true,true,180000);
  assert(p.active && !p.finished);update(p,false,true,180100);update(p,false,false,180300);
