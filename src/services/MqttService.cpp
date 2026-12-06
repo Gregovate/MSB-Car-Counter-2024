@@ -52,7 +52,7 @@ void KeepMqttAlive() {
 
     // ---- Heartbeat (retained, ONLY here to prevent show spam) ----
     // GAL 25-11-22.3: keep firmware visible for dashboards (retained overwrite)
-    publishMQTT(MQTT_PUB_FW_VERSION, String(FWVersion), true);
+    publishFirmwareVersion();
     publishMQTT(
         MQTT_PUB_HEARTBEAT,
         String("{\"boot\":\"") + bootTimestamp +
@@ -67,9 +67,7 @@ void KeepMqttAlive() {
     // Shared environment service owns periodic publication and validity.
 
     // ---- WiFi Diagnostics (retained) ----
-    publishMQTT(MQTT_PUB_RSSI, String(WiFi.RSSI()), true);
-    publishMQTT(MQTT_PUB_SSID, WiFi.SSID(),        true);
-    publishMQTT(MQTT_PUB_IP,   WiFi.localIP().toString(), true);
+    publishWifiTelemetry();
 
      // ---- Retained show window + date (for HA dashboards / GateCounter offset) ----
     char showStartDateBuf[11];

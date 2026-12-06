@@ -33,6 +33,32 @@ def body_hashes(source):
         digest = hashlib.sha256(json.dumps(tokens(source[start:end]), ensure_ascii=False).encode()).hexdigest()
         yield name, digest
 
+def compare_counter_sources(root, peer):
+    """Flag new divergences, including modules present in only one checkout."""
+    manifest = Path('tests/counter_source_roles.json')
+    roles = json.loads((root / manifest).read_text(encoding="utf-8"))
+    if roles != json.loads((peer / manifest).read_text(encoding="utf-8")):
+        raise SystemExit('FAIL: counter source classifications differ across repositories')
+    exceptions = {name for group in roles.values() for name in group}
+
+    def paths(base):
+        return {p.relative_to(base).as_posix() for folder in ('src', 'include/traffic')
+                for p in (base / folder).rglob('*') if p.suffix in ('.cpp', '.h')}
+
+    def contents(base, name):
+        p = base / name
+        return p.read_bytes().replace(b'\r\n', b'\n') if p.is_file() else None
+
+    different = {name for name in paths(root) | paths(peer)
+                 if contents(root, name) != contents(peer, name)}
+    unexpected = sorted(different - exceptions)
+    if unexpected:
+        raise SystemExit('FAIL: unclassified counter source differences: ' + ', '.join(unexpected))
+    obsolete = sorted(exceptions - different)
+    if obsolete:
+        raise SystemExit('FAIL: remove obsolete counter source exceptions: ' + ', '.join(obsolete))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--peer', type=Path, help='Other counter repository for byte-for-byte shared-file comparison')
@@ -43,6 +69,9 @@ def main():
     # pinned separately rather than silently rewriting the original baseline.
     behavior = json.loads((root / 'tests/behavior_function_hashes.json').read_text(encoding="utf-8"))
     expected.update(behavior)
+    # The Car-only periodic AP preference hook was an empty function.
+    if expected.get('preferPrimaryIfAvailable') == '3cf68b88edc2eeed557b316394a00cba44b43f6ad8ad07c828bcc56a0b23a8a1':
+        del expected['preferPrimaryIfAvailable']
     actual = {}
     for path in sorted((root / 'src').rglob('*.cpp')):
         for name, digest in body_hashes(path.read_text(encoding="utf-8")):
@@ -74,6 +103,12 @@ def main():
         expected_definitions['beamAPin'] = expected_definitions.pop('magSensorPin')
         expected_definitions['beamBPin'] = expected_definitions.pop('beamSensorPin')
         expected_definitions['magneticSensorPin'] = '25'
+    # The Car's former internal symbols now use the same names as Gate.
+    # Keep the original topic strings from the historical baseline.
+    for old, new in [('MQTT_PUB_FW_VERSION', 'MQTT_PUB_FIRMWARE'), ('MQTT_PUB_RSSI', 'MQTT_PUB_WIFI_RSSI'),
+                     ('MQTT_PUB_SSID', 'MQTT_PUB_WIFI_SSID'), ('MQTT_PUB_IP', 'MQTT_PUB_WIFI_IP')]:
+        if old in expected_definitions:
+            expected_definitions[new] = expected_definitions.pop(old)
     if definitions != expected_definitions:
         raise SystemExit('FAIL: GPIO, identity, topic or constant macro changed')
     version_source = mask_comments((root / 'src/main.cpp').read_text(encoding="utf-8"))
@@ -92,6 +127,8 @@ def main():
     # identity, PubSubClient construction and every initializer pinned.
     expected_state = re.sub(r'\bWiFiClient (esp(?:Car|Gate)Counter)\s*;',
                             r'traffic :: MqttSocket \1 ;', expected_state)
+    # Both repositories now give the same socket object to PubSubClient.
+    expected_state = re.sub(r'\besp(?:Car|Gate)Counter\b(?=\s*[;)])', 'mqttSocket', expected_state)
     if tokens(state) != tokens(expected_state):
         raise SystemExit('FAIL: state initialization values or ordering changed')
     state_header = mask_comments((root / 'include/traffic/RuntimeState.h').read_text(encoding="utf-8"))
@@ -99,6 +136,11 @@ def main():
     if tokens(enums) != tokens(config['enum_tokens']):
         raise SystemExit('FAIL: detector/pattern enum values changed')
     shared = json.loads((root / 'tests/shared_files.json').read_text(encoding="utf-8"))
+    if args.peer:
+        peer_shared = json.loads((args.peer / 'tests/shared_files.json').read_text(encoding="utf-8"))
+        if shared != peer_shared:
+            raise SystemExit('FAIL: shared-file checksums differ across counter repositories')
+        compare_counter_sources(root, args.peer)
     for name, digest in shared.items():
         # Git may check text out as CRLF on Windows; compare canonical LF bytes.
         data = (root / name).read_bytes().replace(b'\r\n', b'\n')

@@ -61,5 +61,19 @@ runpy.run_path(sys.argv[0],run_name='__main__')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('setupServer', result.stderr)
 
+    def test_peer_comparison_detects_unlisted_new_modules(self):
+        # A new service has to match or have a recorded reason for a difference.
+        peer = self.root.parent / 'peer'
+        for project in (self.root, peer):
+            (project / 'src/services').mkdir(parents=True, exist_ok=True)
+            (project / 'tests').mkdir(exist_ok=True)
+        shutil.copyfile(self.root / 'tests/counter_source_roles.json', peer / 'tests/counter_source_roles.json')
+        shutil.copyfile(self.root / 'tests/shared_files.json', peer / 'tests/shared_files.json')
+        (peer / 'src/services/Unreviewed.cpp').write_text('void unexpected() {}')
+        result = subprocess.run([sys.executable, str(self.root / 'tools/verify_modular.py'), '--peer', str(peer)],
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('src/services/Unreviewed.cpp', result.stderr)
+
 if __name__ == '__main__':
     unittest.main()

@@ -92,7 +92,7 @@ extern const int line5;
 extern const int line6;
 extern const int line7;
 extern WiFiMulti wifiMulti;
-extern traffic::MqttSocket espCarCounter;
+extern traffic::MqttSocket mqttSocket;
 extern uint16_t connectTimeOutPerAP;
 extern PubSubClient mqtt_client;
 extern unsigned long lastMsg;

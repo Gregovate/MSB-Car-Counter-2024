@@ -1,0 +1,53 @@
+{
+  "device_only": {
+    "include/traffic/ArchEffects.h": "Car arch outputs.",
+    "include/traffic/CarDec4Boot.h": "Car dated cleanup.",
+    "include/traffic/GateDec2Discard.h": "Gate dated journal maintenance.",
+    "include/traffic/GateDec4Season.h": "Gate dated season repair.",
+    "include/traffic/JournalInspection.h": "Car legacy journal inspection.",
+    "include/traffic/JournalProvisioning.h": "Car legacy flash layout.",
+    "include/traffic/LivePassage.h": "Car live arch and OLED task.",
+    "include/traffic/MagneticDiagnostics.h": "Gate magnetic sensor observation.",
+    "include/traffic/MagneticTrace.h": "Gate magnetic diagnostics.",
+    "include/traffic/PassagePolicy.h": "Car passage and feedback policy.",
+    "include/traffic/ProvisioningPolicy.h": "Car legacy flash protection.",
+    "src/services/ArchEffects.cpp": "Car arch outputs.",
+    "src/services/CarDec4Boot.cpp": "Car dated cleanup.",
+    "src/services/GateDec4Season.cpp": "Gate dated season repair.",
+    "src/services/JournalInspection.cpp": "Car journal inspection.",
+    "src/services/JournalProvisioning.cpp": "Car legacy flash layout.",
+    "src/services/LivePassage.cpp": "Car live arch and OLED task.",
+    "src/services/MagneticDiagnostics.cpp": "Gate magnetic observation."
+  },
+  "hardware_or_device_protocol": {
+    "include/traffic/DeviceBrokerConfig.h": "Map the installed private credential format into one broker settings object.",
+    "include/traffic/DeviceConfig.h": "Pins, hardware identity, display and arch configuration.",
+    "include/traffic/DisplayService.h": "Corresponding device OLED interface.",
+    "include/traffic/MqttTopics.h": "Existing device MQTT topic literals and device-specific commands.",
+    "src/services/CounterMqttSession.cpp": "OLED access, device subscriptions, entrance or exit state sent on reconnect.",
+    "src/services/DisplayService.cpp": "Device OLED layouts, exit occupancy and Car display locking."
+  },
+  "mixed_common_and_device_code": {
+    "include/traffic/BeamCapture.h": "Beam service interfaces.",
+    "include/traffic/BeamTimeline.h": "Contact timing and passage handling.",
+    "include/traffic/ClockService.h": "Calendar service declarations.",
+    "include/traffic/FileManagerPage.h": "File manager and role-specific history features.",
+    "include/traffic/Firmware.h": "Composition of enabled services.",
+    "include/traffic/MqttService.h": "MQTT device handlers.",
+    "include/traffic/OperatingPolicy.h": "Count windows and reset semantics.",
+    "include/traffic/RuntimeState.h": "Device state declarations.",
+    "include/traffic/StorageService.h": "Storage interfaces.",
+    "include/traffic/VehicleDetector.h": "Passage handlers.",
+    "src/main.cpp": "Setup and loop scheduling alongside role-specific services.",
+    "src/services/BeamCapture.cpp": "Beam edge capture and device drain behavior.",
+    "src/services/ClockService.cpp": "RTC events and reporting/reset offsets.",
+    "src/services/FileManagerService.cpp": "Common status routes and device-specific recovery fields.",
+    "src/services/HourlyCsv.cpp": "Hourly bin formatting and device season paths.",
+    "src/services/MqttService.cpp": "Heartbeat, retained counts, subscriptions and occupancy logic.",
+    "src/services/OperatingSettings.cpp": "Settings validation and device timing policy.",
+    "src/services/RuntimeState.cpp": "Shared runtime objects and device-specific state.",
+    "src/services/StorageService.cpp": "Reboot state, passage logs and device-specific recovery.",
+    "src/services/VehicleDetector.cpp": "Passage recognition, outputs and count accounting.",
+    "src/services/WebService.cpp": "Common HTTP/OTA operations and device-specific routes."
+  }
+}

@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.12.05.2-review — Both counters use one MQTT broker and the same reconnect and telemetry code.
  * 26.12.04.1-review — Clear the approved Dec 4 Car backlog at boot and retain overnight patrol counts.
  * 26.12.03.7-review — Release certified clean days overnight and retain SD failures for inspection.
  * 26.12.03.5-review — Separate arch/display from the accounting cursor; timestamp beam setting changes.
@@ -180,7 +181,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.12.04.1-review";
+const char FWVersion[] = "26.12.05.2-review";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"
@@ -417,12 +418,6 @@ void loop() {
     checkWiFiConnection();
     detectCar();
     if (passageNeedsPromptService()) return;
-
-    static unsigned long lastPreferCheck = 0;
-    if (millis() - lastPreferCheck > 60000UL) {   // check once per minute
-        lastPreferCheck = millis();
-        preferPrimaryIfAvailable();
-    }
 
     timeTriggeredEvents();
     detectCar();

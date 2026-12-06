@@ -1,5 +1,7 @@
 > Update 2026-11-04: `.3` deliberately changes calendar/storage behavior. See [Recording year protection](Recording_Year_Protection.md) for the current rules, validation and remaining work. The structural-refactor evidence below is historical.
 
+The [paired source comparison and current networking implementation](Shared_Counter_Firmware.md) records the December 5 parity correction.
+
 # Modular firmware — first implementation
 
 Status: DEVELOPMENT / TEST ONLY. No device upload is part of this change.
