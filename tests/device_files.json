@@ -19,10 +19,7 @@
   "tests/provision_stubs/mbedtls/sha256.h": "7175eb8f596083a16da023adda9f02a4dfb2749773ebe45bd7f6a0003f9c2c6d",
   "docs/DHT_Investigation_20261123.md": "034d46e305b3445f33d0d7d93ad2eaaf1da9a2740814aca01d5634e8a3796658",
   "docs/DHT_Compatibility_20261123.md": "41b87c59bedf2239182d2108ff061bba2532d28af3f8b0d40fd2e58dc90af9ae",
-  "src/services/FileManagerService.cpp": "8655f0ba0a0c08c2ed07553af50bfd06d251fecc4935efb69d72a3b2608a8cb7",
-  "include/traffic/FileManagerPage.h": "48157ddcc549bfbbdd9d87f5a8c30820a1ca26d2db7049ad9c3f68813e8c817b",
-  "data/index.html": "6a4c7154ce42f825af7e8483acb3d688db09dc16c1351c17bdf6dc3e8e65c522",
-  "tests/test_file_manager.py": "86ceb80050cf02a4f395e82ff5a5705e54be5b6d6ff8157d9f42cd43fa617301",
+  "tests/test_file_manager.py": "361bd979829859c1f39e69228a2fd24b43ba708292667ec3522c640e7e7579f6",
   "tests/test_count_recovery.py": "93e337ab33b90d1b556e28511ddeb5f454fd1de571d77cd0f85366be22298c43",
   "include/traffic/BeamTimeline.h": "396d78f4e55eecba20ff940852521a0e2bf9a76504cd9e211d3be767fa95d826",
   "src/services/BeamCapture.cpp": "c12c7f085dc3feb35c945f175cde55d223b57709bbaf8aa97fdbc53aff48b9e9",
@@ -37,6 +34,6 @@
   "tests/car_dec4_boot_test.cpp": "7b6aa2c65fd11340b1c312d5e9a9b4df19fba16a38040dd08a36c867e10cc0e3",
   "tests/test_car_dec4_boot.py": "e277ed12d9f058165e42ef9c201c4d6b48cb346417c390ff591085b55c9e2f0a",
   "tests/car_dec4_setup_fixture.inc": "729cbd1a43a0d01b9b17b17864351e14b573c74172fe6f30578bc872fac3385b",
-  "src/services/CounterMqttSession.cpp": "a1380b9c3ede9de2362ae3309d48fc367faf212a34b6303df9576e2b5e980a5d",
+  "src/services/CounterMqttSession.cpp": "4bb40605169bc3e3302adb3e7320846d26add05b878337b631d2e4cdcdab6653",
   "include/traffic/DeviceBrokerConfig.h": "c9aabd42e0be13d3ce9f4b49cd17af92edb226bfbdc0ab8bf45c6be08a37c814"
 }

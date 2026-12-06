@@ -1,7 +1,6 @@
 #include "traffic/Firmware.h"
-#include "traffic/MqttReportingStatus.h"
+#include "traffic/CounterStatus.h"
 #include "traffic/FileManagerPage.h"
-#include "traffic/CarDec4Boot.h"
 #include "traffic/DailyReportPage.h"
 
 // A page visit opens the active recording season, not the machine's date/year.
@@ -19,23 +18,11 @@ void setupFileManagerRoutes() {
         request->send(response);
     });
     server.on("/storageStatus", HTTP_GET, [](AsyncWebServerRequest* request) {
-        // Read RAM only: status is available with SD offline and cannot initiate
-        // flash writes, journal initialization, bank reclamation or SD recovery.
-        // Car uses a char array; Gate uses Arduino String. Normalize before varargs.
-        const String activeSeason(seasonFolder);
-        const auto mqtt = mqttReportingStatus();
-        char payload[800];
-        snprintf(payload,sizeof(payload),
-            "{\"device\":\"%s\",\"firmware\":\"%s\",\"seasonFolder\":\"%s\","
-            "\"sdAvailable\":%s,\"countsReady\":%s,\"journalHealth\":\"%s\","
-            "\"journalArchive\":\"%s\",\"dec4Cleanup\":\"%s\",\"journalFreeRecords\":%lu,"
-            "\"mqttState\":\"%s\",\"mqttBrokerSlot\":%d,\"mqttConnectAttempts\":%lu,\"mqttFailedAttempts\":%lu,\"mqttEchoTimeouts\":%lu,"
-            "\"beamCaptureHealth\":\"%s\",\"beamCaptureDropped\":%lu,\"passageDebugSaveFailures\":%lu,\"daily\":%d,\"show\":%d}",
-            THIS_MQTT_CLIENT,FWVersion,activeSeason.c_str(),sdAvailable?"true":"false",
-            countsReady()?"true":"false",trafficJournalHealth(),trafficJournalArchiveHealth(),carDec4BootStatus(),
-            static_cast<unsigned long>(trafficJournalFreeRecords()),
-            mqtt.state,mqtt.brokerSlot,mqtt.attempts,mqtt.failures,mqtt.echoTimeouts,beamCaptureHealth(),
-            static_cast<unsigned long>(beamCaptureDropped()),static_cast<unsigned long>(passageDebugSaveFailures()),totalDailyCars,totalShowCars);
+        char payload[counterStatusCapacity + 128];
+        if (!formatCounterStatus(payload, sizeof(payload), false)) {
+            request->send(500,"text/plain","Counter status exceeds buffer");
+            return;
+        }
         auto* response=request->beginResponse(200,"application/json",payload);
         response->addHeader("Cache-Control","no-store");request->send(response);
     });

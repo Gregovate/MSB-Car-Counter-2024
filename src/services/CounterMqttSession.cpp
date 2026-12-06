@@ -16,15 +16,8 @@ bool prepareCounterMqttSession() {
     return true; // Entrance counting has no prerequisite subscription to the exit counter.
 }
 
-void publishCounterReconnectSnapshot() {
-    publishCurrentBeamLevels(true); // Replace any retained pre-disconnect beam states.
-    publishEnvironmentState();
-    publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars), true);
-    publishMQTT(MQTT_PUB_SHOWTOTAL, String(totalShowCars), true);
-
-    publishReconnectNetworkDiagnostics();
-    publishFirmwareVersion();
-
+void subscribeDeviceTopics() {
+    publishCurrentBeamLevels(true);
     // Subscribe to necessary topics
     resetPassageDebugConnection();
     mqtt_client.subscribe((String(topic_base_path)+"/Config/passageDebug").c_str());
@@ -47,7 +40,4 @@ void publishCounterReconnectSnapshot() {
 
     // Flush queued messages now that we're back online
     while (!publishQueue.empty()) publishQueue.pop();
-    KeepMqttAlive();
-    publishJournalProvisioningState();
-    publishRecordingCalendar();
 }

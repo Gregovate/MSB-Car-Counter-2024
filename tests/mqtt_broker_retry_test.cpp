@@ -1,6 +1,7 @@
 // Run the production foreground reconnect path and its real asynchronous state
 // transitions. Only the clock, task dispatcher, sockets and peripherals are fakes.
 #include <cassert>
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -116,7 +117,11 @@ void publishFirmwareVersion();
 void publishWifiTelemetry();
 void publishDebugEvent(const char*,const String&,bool) {}
 int firmwarePublications=0;
+std::vector<String> order;
+String lastHeartbeat;
 void publishMQTT(const char* topic,const String& value,bool retain=false) {
+    order.emplace_back(topic);
+    if (!std::strcmp(topic,MQTT_PUB_HEARTBEAT)) { assert(retain);lastHeartbeat=value; }
     if (!std::strcmp(topic,MQTT_PUB_HELLO)) {
         assert(retain && value.find(THIS_MQTT_CLIENT)!=String::npos && value.find(FWVersion)!=String::npos);
     }
@@ -137,12 +142,29 @@ void publishCurrentBeamLevels(bool) {}
 void publishJournalProvisioningState() {}
 void publishRecordingCalendar() {}
 struct CounterDisplayLock { CounterDisplayLock() {} ~CounterDisplayLock() {} };
-void KeepMqttAlive() {++snapshots;}
+void detectCar() {}
+bool formatCounterStatus(char* out,size_t n,bool mqtt) {
+    assert(mqtt);return snprintf(out,n,"{}")==2;
+}
+// Compile each device's real heartbeat and totals publisher into the test.
+String getRtcTimestamp(){return "2026-12-06 08:06:50";}
+bool countsReady(){return true;}
+uint32_t entranceStamp=1234;
+int carCounterCars=0, inParkCars=0;
+String operator+(const String& s, int number) {return s+std::to_string(number);}
+#include "HeartbeatAndCounts.inc"
+void publishTimingConfig() {order.emplace_back("timing");}
+void publishOperatingSettings() {order.emplace_back("settings");}
+void publishDeviceAlarm() {order.emplace_back("alarm");}
+void publishCountHealth() {order.emplace_back("storage");}
+void publishHourlySnapshot() {order.emplace_back("hours");}
+void publishDeviceDiagnostics(bool joining) {if(joining) ++snapshots;}
 void serviceConnectedBroker();
 
 #include "../src/services/MqttConnection.cpp"
 #include "../src/services/NetworkService.cpp"
 #include "../src/services/CounterMqttSession.cpp"
+#include "../src/services/CounterTelemetry.cpp"
 
 void service(unsigned seconds) {
     for (unsigned i=0;i<seconds*10;++i) {
@@ -190,6 +212,28 @@ int main(int argc,char** argv) {
         service(120);
         assert(!std::strcmp(mqttReportingStatus().state,"CONNECTED"));
         assert(snapshots==2 && mqttReportingStatus().echoTimeouts==1);
+        return 0;
+    }
+    if (scenario=="order") {
+        brokerAvailable=true;service(8);
+        const String prefix="{\"boot\":\"test-boot\",\"now\":\"2026-12-06 08:06:50\",";
+#ifdef MQTT_PUB_ENTER_CARS
+        assert(lastHeartbeat==prefix+"\"enter\":0,\"show\":4000,\"rssi\":-45}");
+#else
+        assert(lastHeartbeat==prefix+"\"exit\":0,\"entranceStamp\":1234,\"inpark\":null,\"rssi\":-45}");
+#endif
+        const String fields[]={MQTT_PUB_FIRMWARE, MQTT_PUB_HEARTBEAT, topic_base_path "/System/status",
+            MQTT_PUB_WIFI_RSSI, MQTT_PUB_WIFI_SSID, MQTT_PUB_WIFI_IP, "timing", "settings",
+            "alarm", "storage", "hours"};
+        for(int pass=0;pass<2;++pass) {
+            size_t field=0;
+            for(const auto& topic:order) {
+                if(field<sizeof(fields)/sizeof(*fields) && topic==fields[field]) ++field;
+            }
+            assert(field==sizeof(fields)/sizeof(*fields));
+            assert(std::count(order.begin(),order.end(),topic_base_path "/System/status")==1);
+            order.clear();KeepMqttAlive();
+        }
         return 0;
     }
     if (scenario=="allocation") rejectTask=true;

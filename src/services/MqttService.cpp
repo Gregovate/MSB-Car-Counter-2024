@@ -1,5 +1,7 @@
 #include "traffic/Firmware.h"
+#include "traffic/CounterMqttSession.h"
 #include "traffic/LivePassage.h"
+#include "traffic/JournalProvisioning.h"
 
 // Extracted from the production baseline; behavior fixes are separate changes.
 
@@ -41,18 +43,7 @@ void publishMQTT(const char *topic, const String &message) {
 
 
 
-void KeepMqttAlive() {
-    publishPassageDebugState();
-    publishTimingConfig();
-    detectCar(); // Drain captured edges between heartbeat publication groups.
-    publishOperatingSettings();
-    publishMQTT(MQTT_PUB_ALARM, carStuckAlarmActive ? "ALARM_ENTER_STUCK" : "CLEAR", true);
-    publishCountHealth();
-    detectCar(); // Drain captured edges between heartbeat publication groups.
-
-    // ---- Heartbeat (retained, ONLY here to prevent show spam) ----
-    // GAL 25-11-22.3: keep firmware visible for dashboards (retained overwrite)
-    publishFirmwareVersion();
+void publishHeartbeatAndCounts() {
     publishMQTT(
         MQTT_PUB_HEARTBEAT,
         String("{\"boot\":\"") + bootTimestamp +
@@ -63,34 +54,21 @@ void KeepMqttAlive() {
         "}",
         true
     );
-
-    // Shared environment service owns periodic publication and validity.
-
-    // ---- WiFi Diagnostics (retained) ----
-    publishWifiTelemetry();
-
-     // ---- Retained show window + date (for HA dashboards / GateCounter offset) ----
-    char showStartDateBuf[11];
-    snprintf(showStartDateBuf, sizeof(showStartDateBuf), "%04d-%02d-%02d",
-            showStartY, showStartM, showStartD);
-    // HA owns Config/showStartDate. Accepted value is published under State.
-    publishRecordingCalendar();
-    detectCar(); // Drain captured edges between heartbeat publication groups.
-    // Applied schedule values are published by the shared operating service.
-
-    // Make sure Calendar branch exists & is retained on connect
-    publishMQTT(MQTT_PUB_DAYOFMONTH,  String(dayOfMonth),  true);
-    publishMQTT(MQTT_PUB_DAYSRUNNING, String(daysRunning), true);
-
     if (countsReady()) {
         // ---- Retained core counts ----
         publishMQTT(MQTT_PUB_ENTER_CARS, String(totalDailyCars), true);
         publishMQTT(MQTT_PUB_SHOWTOTAL,  String(totalShowCars),  true);
     }
+}
 
-    publishHourlySnapshot();
+void publishDeviceAlarm() {
+    publishMQTT(MQTT_PUB_ALARM, carStuckAlarmActive ? "ALARM_ENTER_STUCK" : "CLEAR", true);
+}
 
-    // Count persistence runs per vehicle and retries independently of MQTT.
+void publishDeviceDiagnostics(bool reconnecting) {
+    publishPassageDebugState();
+    publishMQTT(MQTT_PUB_DAYOFMONTH, String(dayOfMonth), true);
+    if (reconnecting) publishJournalProvisioningState();
     start_MqttMillis = millis();
 }
 

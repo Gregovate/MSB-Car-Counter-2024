@@ -61,5 +61,6 @@ int main(){{
             exe=str(Path(tmp)/'config')
             subprocess.run([compiler,'-std=c++17','-Wall','-Wextra','-Werror',str(cpp),'-o',exe],check=True)
             subprocess.run([exe],check=True)
-        self.assertIn('publishTimingConfig();',function(mqtt,'KeepMqttAlive'))
+        telemetry=(ROOT/'src/services/CounterTelemetry.cpp').read_text()
+        self.assertIn('publishTimingConfig();',function(telemetry,'publishCounterTelemetry'))
 if __name__=='__main__':unittest.main()

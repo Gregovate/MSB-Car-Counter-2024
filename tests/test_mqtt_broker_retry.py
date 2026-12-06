@@ -16,6 +16,10 @@ class CounterBrokerRetry(unittest.TestCase):
                 stub = base / name
                 stub.parent.mkdir(parents=True, exist_ok=True)
                 stub.touch()
+            mqtt = (ROOT / 'src/services/MqttService.cpp').read_text()
+            start = mqtt.index('void publishHeartbeatAndCounts() {')
+            end = mqtt.index('\n}', start) + 2
+            (base / 'HeartbeatAndCounts.inc').write_text(mqtt[start:end])
             (base / 'esp_system.h').write_text('inline uint32_t esp_random() { return 0x12345678; }')
             # The deployment's private networks and credentials are unnecessary.
             (base / 'secrets.h').write_text(''.join(
@@ -26,7 +30,7 @@ class CounterBrokerRetry(unittest.TestCase):
                             '-I' + str(base), '-I' + str(ROOT / 'include'),
                             str(ROOT / 'tests/mqtt_broker_retry_test.cpp'), '-o', str(exe)],
                            check=True)
-            scenarios = ['park', 'offline', 'allocation', 'silent', 'wrap', 'extended']
+            scenarios = ['order', 'park', 'offline', 'allocation', 'silent', 'wrap', 'extended']
             if 'MQTT_SUB_CC_ENTER_TOTAL' in (ROOT / 'include/traffic/MqttTopics.h').read_text():
                 scenarios.extend(['legacy', 'subscription'])
             for scenario in scenarios:

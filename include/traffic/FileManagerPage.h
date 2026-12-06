@@ -15,12 +15,14 @@ let season='',busy=false;
 function message(text){const el=document.getElementById('message');el.textContent=text;el.hidden=!text;}
 async function get(url,options){const r=await fetch(url,options);const t=await r.text();if(!r.ok)throw Error(t||r.statusText);return t;}
 function metric(label,value,ok){const box=document.createElement('div');box.className='metric'+(ok===undefined?'':ok?' good':' bad');box.textContent=label;const v=document.createElement('strong');v.textContent=value;box.appendChild(v);return box;}
-function archiveMetric(state) {
+function archiveMetric(state, reason) {
     // These states describe scheduled or ongoing work. Only OK confirms completion.
     const label = 'Journal maintenance';
     if (state === 'IDLE') return metric(label, 'Idle', true);
     if (state === 'WAITING_FOR_DAY_CLOSE') return metric(label, 'Waiting for day close');
-    if (state === 'SD_RECOVERY_REQUIRED') return metric(label, 'Inspect SD — records held', false);
+    if (state === 'SD_RECOVERY_REQUIRED' && reason === 'PREBOOT_PASSAGE_UNCONFIRMED')
+        return metric(label, 'Pre-reboot passage unverified · flash records held', false);
+    if (state === 'SD_RECOVERY_REQUIRED') return metric(label, reason || 'Inspect SD — records held', false);
     if (state === 'CHECKING_PREBOOT_HISTORY') return metric(label, 'Checking pre-reboot records');
     if (state === 'RELEASING_CLOSED_DAY') return metric(label, 'Freeing closed-day flash');
     if (state === 'SAVING_RECOVERY') return metric(label, 'Saving recovery records');
@@ -31,7 +33,30 @@ function archiveMetric(state) {
     if (state === 'VERIFYING_ARCHIVE') return metric(label, 'Verifying archive');
     return metric(label, state, state === 'OK');
 }
-async function status(){const s=JSON.parse(await get('/storageStatus'));season=s.seasonFolder;const gate=s.device==='espGateCounter';document.getElementById('title').textContent=(gate?'Gate':'Car')+' Counter File Manager';document.getElementById('identity').textContent=s.device+' · '+s.firmware;document.getElementById('archives').textContent='Season: '+season+' · SD recovery records: '+season+'/TrafficJournal · SD files are not automatically deleted.';const grid=document.getElementById('health');grid.replaceChildren(metric('SD',s.sdAvailable?'Available':'OFFLINE',s.sdAvailable),metric('Count recovery',s.countsReady?'Ready':'PENDING',s.countsReady),metric('Flash journal',s.journalHealth,s.journalHealth==='OK'),archiveMetric(s.journalArchive),metric('Free journal records',s.journalFreeRecords,s.journalFreeRecords>0),metric('Passage debug save failures since boot',s.passageDebugSaveFailures,s.passageDebugSaveFailures===0),metric('Beam capture',s.beamCaptureHealth,s.beamCaptureHealth==='OK'),metric('Capture drops',s.beamCaptureDropped,s.beamCaptureDropped===0),metric(gate?'Daily exits':'Daily entries',s.daily),metric(gate?'Season exits':'Show total',s.show));return s;}
+async function status() {
+    const s = JSON.parse(await get('/storageStatus'));
+    const gate = s.device === 'espGateCounter';
+    season = s.seasonFolder;
+    document.getElementById('title').textContent = (gate ? 'Gate' : 'Car') + ' Counter File Manager';
+    document.getElementById('identity').textContent = s.device + ' · ' + s.firmware;
+    document.getElementById('archives').textContent = 'Season: ' + season + ' · SD recovery records: ' + season + '/TrafficJournal · SD files are not automatically deleted.';
+    const grid = document.getElementById('health');
+    grid.replaceChildren(
+        metric('SD', s.sdAvailable ? 'Available' : 'OFFLINE', s.sdAvailable),
+        metric('Count recovery', s.countsReady ? 'Ready' : 'PENDING', s.countsReady),
+        metric('Flash journal', s.journalHealth, s.journalHealth === 'OK'),
+        archiveMetric(s.journalArchive, s.sdRecoveryReason),
+        metric('Free journal records', s.journalFreeRecords, s.journalFreeRecords > 0),
+        metric('Beam capture', s.beamCaptureHealth, s.beamCaptureHealth === 'OK'),
+        metric('Capture drops', s.beamCaptureDropped, s.beamCaptureDropped === 0),
+        metric(gate ? 'Daily exits' : 'Daily entries', s.daily),
+        metric(gate ? 'Season exits' : 'Show total', s.show)
+    );
+    if (!gate && s.passageDebugSaveFailures !== undefined) {
+        grid.appendChild(metric('Passage debug save failures since boot', s.passageDebugSaveFailures, s.passageDebugSaveFailures === 0));
+    }
+    return s;
+}
 async function list(){document.getElementById('files').textContent=await get('/listFiles');}
 async function navigate(dir){if(!dir)return;if(busy)return;busy=true;try{await get('/changeDirectory?dir='+encodeURIComponent(dir));document.getElementById('directory').value=dir;await list();message('');}catch(e){message(e.message);}finally{busy=false;}}
 async function refresh(){try{await status();await list();message('');}catch(e){message(e.message);}}

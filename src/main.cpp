@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.12.06.1-review — Publish paired MQTT diagnostics in a shared order and show the SD hold reason.
  * 26.12.05.3-review — Verify broker round trips and reconnect on silent reporting loss.
  * 26.12.05.2-review — Both counters use one MQTT broker and the same reconnect and telemetry code.
  * 26.12.04.1-review — Clear the approved Dec 4 Car backlog at boot and retain overnight patrol counts.
@@ -182,7 +183,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.12.05.3-review";
+const char FWVersion[] = "26.12.06.1-review";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"

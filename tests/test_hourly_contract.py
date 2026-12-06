@@ -56,7 +56,8 @@ int main(){
             self.assertLess(service,loop.index(call))
         self.assertLess(loop.index('detectCar();'),start)
         mqtt=(ROOT/'src/services/MqttService.cpp').read_text()
-        self.assertIn('publishHourlySnapshot();',function(mqtt,'KeepMqttAlive'))
+        telemetry=(ROOT/'src/services/CounterTelemetry.cpp').read_text()
+        self.assertIn('publishHourlySnapshot();',function(telemetry,'publishCounterTelemetry'))
         for p in (ROOT/'src').rglob('*.cpp'):
             self.assertNotIn('"%s/%02d", MQTT_PUB_CARS_HOURLY',p.read_text())
 if __name__=='__main__':unittest.main()

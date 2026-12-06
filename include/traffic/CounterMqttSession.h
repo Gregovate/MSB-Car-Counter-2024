@@ -5,3 +5,7 @@
 bool prepareCounterMqttSession();
 void publishCounterReconnectSnapshot();
 void displayMqttStatus(bool connected);
+void subscribeDeviceTopics();
+void publishHeartbeatAndCounts();
+void publishDeviceAlarm();
+void publishDeviceDiagnostics(bool reconnecting);
