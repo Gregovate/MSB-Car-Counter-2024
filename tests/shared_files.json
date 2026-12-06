@@ -27,7 +27,7 @@
   "include/traffic/PartitionGuard.h": "ba2b1945310df548f77b3c23117cf8eeac30ed9c61174a537c97ad06e46ea562",
   "include/traffic/SdJournalArchive.h": "d52b40d82cd5071278417a834dbf3e4d3d2b3fd9c571e3e4bb9aad976343eadc",
   "include/traffic/TrafficJournal.h": "987c3f9d865174e2904888f84cdab6a2d03f373b8bf6d393de358a4637cace77",
-  "src/services/TrafficJournal.cpp": "62972c63874268fb72d5006fad148db698a6ffb16f007c185f326a21f335914b",
+  "src/services/TrafficJournal.cpp": "40890a0fed838c4297990d0f6bb102dd50f32f4e72c5dcd9254911ad016ee172",
   "tools/check_capture_iram.py": "ff1a4f3396e9ad096b0ae113f6b0854ee9b9422ed3f118fd982e37edce7cfc8d",
   "tools/export_traffic_journal.py": "f8b19f4d15642e852dee52c98d801359befa0a8c0373901e3f13dfa2e90911aa",
   "tests/beam_native.h": "621cb09a16a7e7de593c0fbdade055ea47b86c7fd35fa972c61b186de5462472",
@@ -85,8 +85,8 @@
   "tests/test_archive_worker.py": "b9749ca4f3695869e268d6b253405623a9a35caab3419a4655397ffb35d9cb27",
   "src/services/MqttTransport.cpp": "37fc82853ed938541ffc0931473cd8fdcc17ae8ee0bbb68135f444b8e39e41e3",
   "include/traffic/CleanNightReceipt.h": "e49b342341e30bf45dfa859873dee961b5f0cf7a40c24acf97de2ccb715dbe68",
-  "tests/test_clean_night_policy.py": "ee5d5f8df0d596b8779f379a34004ef9d8a7ec8012ab414996c921d3a6515aeb",
-  "tests/clean_night_fixture.inc": "245898ca23a06b6eff695f014c303b588fe88fd5ce096727e2e7abc3ee5b8b1e",
+  "tests/test_clean_night_policy.py": "b75ad2225722ae303dd882f9e2c957bbf4b0020253168e0dc8828f425eaf418f",
+  "tests/clean_night_fixture.inc": "0720afd27d79830941d9f1023c44001c282da9126c8e0a8b8a30c8f9fb6adf64",
   "src/services/NetworkService.cpp": "d8bad1e8da9592a8f1172452c8b019353af1f0c0b980b10eafa33ed35e399692",
   "include/traffic/NetworkService.h": "1630f12378ca139089e27eba27a74a160a9750fdf7cc4a563280dc392976012d",
   "include/traffic/CounterMqttSession.h": "0bf3f9430237be26c09fd317815fa021572b9ffa56cd36f977cc13b980672c49",
@@ -101,5 +101,9 @@
   "src/services/CounterTelemetry.cpp": "bb7cbc73f1b6cfbd76e01b294eadc1b7424e09ca3829f902f05a9262c169681f",
   "src/services/FileManagerService.cpp": "c769ef9ed297f210b91eff62007854b5b7ad3c3d5d6bf9c1f39eda247c7c2a1c",
   "include/traffic/FileManagerPage.h": "4f2ab84037c384b594ce5b385c40a53c2cfd02f6e1f42d3e6d27cec7ec102b6f",
-  "data/index.html": "c7a67eb3ea39f1467d7cacf611ffa49fd598693d6585a87c8506be79dcac0fd4"
+  "data/index.html": "c7a67eb3ea39f1467d7cacf611ffa49fd598693d6585a87c8506be79dcac0fd4",
+  "include/traffic/ClosedPassageAudit.h": "fe6db8623c99f8ef14572c209fe4c033599e0be35d15e63dd133addf700a03fd",
+  "include/traffic/DeferredClosedPassageAudit.h": "3e9c6aa9603c5c88df38829e19ed925e8588c0a6ced31a202de49c78514a7a62",
+  "tests/closed_passage_audit_test.cpp": "0c5f19a6f545846a4b3cd67601db5c10a81df6878459a9424120292cf39014b7",
+  "tests/test_closed_passage_audit.py": "31224b0c66b675c4005ae8fc21408b387cf9692ae96cede6dde50b9dea5c8bed"
 }

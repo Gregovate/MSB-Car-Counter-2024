@@ -1,6 +1,7 @@
 #include "traffic/Firmware.h"
 #include "traffic/Esp32JournalPartition.h"
 #include "traffic/DeferredJournalArchive.h"
+#include "traffic/DeferredClosedPassageAudit.h"
 #include <esp_system.h>
 #include "traffic/CleanNightReceipt.h"
 #include "traffic/OccupancyPage.h"
@@ -11,6 +12,7 @@ traffic::Esp32JournalPartition partition;
 traffic::JournalStore<traffic::Esp32JournalPartition> journal(partition);
 bool initialized=false,opened=false,durable=false;
 traffic::DeferredJournalArchive<fs::SDFS> archiveWorker(SD);
+traffic::DeferredClosedPassageAudit<traffic::Esp32JournalPartition,fs::SDFS> passageAudit(partition,SD);
 uint32_t archivedThrough=0,lastArchiveMs=0,bootId=0;
 traffic::JournalEvent vehicle{};
 bool vehiclePending=false;
@@ -104,7 +106,10 @@ void noteStorageIncident(const char* reason) {
     if (!sdMonitorArmed || !productionActive()) return;
     loadSDGuard();
     const uint32_t through=journal.sequence();
-    if (!clean.incident || readyToReview) {
+    // A reboot ambiguity must never mask a subsequent actual storage fault.
+    const bool definiteFault=!strcmp(clean.reason,"PREBOOT_PASSAGE_UNCONFIRMED") &&
+        strcmp(reason,"PREBOOT_PASSAGE_UNCONFIRMED");
+    if (!clean.incident || readyToReview || definiteFault) {
         recoveryCursor=0; // Reverify suspect data independently of any clean cursor.
         const uint32_t previous=clean.incident;
         clean.incident=esp_random();
@@ -229,7 +234,7 @@ bool appendUndatedTraffic(uint32_t pending) {
     vehiclePending=false;durable=result==traffic::JournalAppend::Durable;health=storeHealth();
     return durable;
 }
-bool journalArchiveBusy() { return archiveWorker.busy(); }
+bool journalArchiveBusy() { return archiveWorker.busy() || passageAudit.busy(); }
 void publishTrafficJournalHealth() {
     const String base=String(topic_base_path)+"/System/";
     publishMQTT((base+"journalHealth").c_str(),health,true);
@@ -273,6 +278,66 @@ bool verifyMixedPatrolBank(uint32_t date) {
     return true;
 }
 
+// A clean-close receipt certifies the outputs observed after the reboot. Extend
+// it backwards only if the normal passage CSV, both reports and the closed
+// checkpoint independently match the retained flash history on this card.
+bool servicePrebootPassageAudit() {
+    static bool running=false;
+    static uint32_t startedSnapshot=0, lastAttemptMs=0;
+    static uint32_t attemptedFirst=0, attemptedThrough=0, attemptedIncident=0, attemptedSeal=0;
+    const uint32_t first=journal.oldestRetainedSequence();
+    const uint32_t through=clean.affectedThrough>clean.through ? clean.affectedThrough : clean.through;
+    const bool prebootOnly=clean.incident && !strcmp(clean.reason,"PREBOOT_PASSAGE_UNCONFIRMED");
+    const bool eligible=opened && sdAvailable && countsReady() && guardLoaded && !guardBroken &&
+        !closingThrough && !journal.retiring() && !journal.pendingCount() && first>=session.floor &&
+        clean.first>first && clean.through && (!clean.incident || prebootOnly);
+    if (running) {
+        if (passageAudit.busy()) return true;
+        running=false;
+        const bool passed=passageAudit.result();
+        // A passage during the check can advance the live checkpoint. Retry
+        // using the new state before accepting this result.
+        if (!journal.snapshot() || journal.snapshot()->sequence!=startedSnapshot) {
+            attemptedFirst=0;return true;
+        }
+        if (!passed || !eligible || first!=attemptedFirst || through!=attemptedThrough ||
+            clean.incident!=attemptedIncident || clean.first!=attemptedSeal) return false;
+        if (trackedFrom==clean.first || bootThrough<=through) trackedFrom=first;
+        clean.first=first;clean.through=through;
+        clean.incident=clean.affectedThrough=0;clean.reason[0]=0;
+        recoveryCursor=readyToReview=0;guardDirty=false;
+        if (saveSDGuard()) {
+            archiveHealth="IDLE";
+            publishMQTT((String(topic_base_path)+"/System/sd/health").c_str(),"OK",true);
+            publishTrafficJournalHealth();
+        }
+        return true;
+    }
+    if (!eligible || (!prebootOnly && currentTimeMinute>=360) ||
+        (attemptedFirst==first && attemptedThrough==through && attemptedIncident==clean.incident &&
+         attemptedSeal==clean.first && millis()-lastAttemptMs<3600000UL)) return false;
+    // A previously reported hold may be checked after a morning firmware update.
+    // This exception only reads evidence. Reclamation still runs overnight.
+    if (currentTimeMinute>=360 && currentTimeMinute>=unsigned(showStartMin)) return false;
+    if (archiveWorker.busy()) return true;
+    attemptedFirst=first;attemptedThrough=through;attemptedIncident=clean.incident;attemptedSeal=clean.first;
+    lastAttemptMs=millis();
+    if (!rtcReady || rtc.lostPower()) return false;
+    const auto now=rtc.now();
+    if (!now.isValid() || now.year()!=recordingYear() || officialShowNow() ||
+        !journal.snapshot()) return false;
+    const uint32_t today=now.year()*10000UL+now.month()*100UL+now.day();
+    if (journal.snapshot()->date!=today) return false;
+    traffic::ClosedPassageRange job={{journal.bankFirstSequence(0),journal.bankFirstSequence(1)},
+        {journal.bankLastSequence(0),journal.bankLastSequence(1)}, first, through, today,
+        session.floor,static_cast<unsigned>(recordingYear()),root()};
+    const traffic::ClosedPassageCard witnesses={session.date,clean.tailEnd,clean.tailLength,clean.tailHash,*journal.snapshot()};
+    startedSnapshot=witnesses.current.sequence;
+    archiveHealth="CHECKING_PREBOOT_HISTORY";
+    passageAudit.start(job,witnesses);running=true;
+    return true;
+}
+
 void serviceCleanNight() {
     static decltype(journal)::ReclaimProgress progress{};
     static uint32_t lastService=0;
@@ -280,6 +345,7 @@ void serviceCleanNight() {
     static uint32_t scanningIncident=0;
     static traffic::JournalRecord record{};
     loadSDGuard();
+    if (servicePrebootPassageAudit()) return;
     if (scanningIncident != clean.incident) {
         scanningIncident=clean.incident;haveRecord=false;progress={};archiveWorker.invalidate();
     }

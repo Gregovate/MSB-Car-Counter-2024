@@ -20,5 +20,5 @@ class CleanNightPolicy(unittest.TestCase):
             exe = path/'policy'
             subprocess.run(['g++','-std=c++17','-O2','-Werror','-Wall','-Wextra','-I'+str(ROOT/'include'),
                             '-I'+str(ROOT/'tests'),str(src),'-o',str(exe)],check=True)
-            for case in ('healthy','power','failure','offline','interrupt','foreign','broken','mixed','full','missed-close','bad-tail','card-swap','patrol','patrol-power','protected','six-am'):
+            for case in ('healthy','power','failure','offline','interrupt','foreign','broken','mixed','full','missed-close','bad-tail','card-swap','patrol','patrol-power','protected','six-am','audit-day','audit-overnight','audit-damaged','audit-swap','audit-race'):
                 subprocess.run([str(exe),case],check=True, timeout=12)

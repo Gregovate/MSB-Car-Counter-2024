@@ -2,6 +2,7 @@
 #include "journal_store_test.cpp"
 #undef main
 #include "traffic/CleanNightReceipt.h"
+#include "traffic/ClosedPassageAudit.h"
 #include <string>
 #include <cstdio>
 using String=std::string;
@@ -44,10 +45,20 @@ struct Preferences {
    if(!nvsOK)return 0;
    auto* bytes=static_cast<const uint8_t*>(p);nvs.assign(bytes,bytes+n);return n;}
 };
+const unsigned showStartMin=1020;
+bool officialShowNow(){return false;}
+void publishTrafficJournalHealth(){}
+struct {
+    unsigned starts=0;
+    bool pass=false, held=false;
+    bool busy(){return held;}
+    void start(const ClosedPassageRange&,const ClosedPassageCard&){++starts;}
+    bool result(){return pass && tailOk;}
+} passageAudit;
 struct Worker:Archive {
  unsigned checks=0,copies=0;bool refuse=false;
  void configure(unsigned,const char*,unsigned){} void invalidate(){}
- bool pending(){return false;}bool isVerified(const JournalRecord& r){++checks;return Archive::isVerified(r);}
+ bool busy(){return false;} bool pending(){return false;}bool isVerified(const JournalRecord& r){++checks;return Archive::isVerified(r);}
  bool storeVerified(const JournalRecord& r){++copies;return !refuse && Archive::storeVerified(r);}
 } archiveWorker;
 POLICY_SOURCE
@@ -67,10 +78,10 @@ int main(int argc,char** argv){
     assert(journal.open(true));sdMonitorArmed=true;
     if(mode=="foreign"){nvs={1,2,3};loadSDGuard();assert(guardBroken);drive(20);assert(!flash.eraseBytes);return 0;}
     if(mode=="broken"){nvsOK=false;loadSDGuard();assert(guardBroken);drive(20);assert(!flash.eraseBytes);return 0;}
-    if(mode=="mixed"){for(unsigned n=1;n<=6;++n)add(n,20261203);reopen();}
+    if(mode=="mixed" || mode.find("audit-")==0){for(unsigned n=1;n<=6;++n)add(n,20261203);reopen();}
     else loadSDGuard();
     const unsigned total=mode=="full"?2*journalSlots-1:1700;
-    for(unsigned n=mode=="mixed"?7:1;n<=total;++n)add(n,20261203);
+    for(unsigned n=mode=="mixed" || mode.find("audit-")==0?7:1;n<=total;++n)add(n,20261203);
     if(mode=="interrupt") {
         reopen();const auto before=flash.bytes;
         drive(9000);assert(clean.incident && readyToReview && flash.bytes==before);
@@ -101,6 +112,23 @@ int main(int argc,char** argv){
     if (mode=="bad-tail"){assert(clean.incident && !flash.eraseBytes);return 0;}
     if(mode=="missed-close"){const auto before=flash.bytes;assert(clean.incident);drive(100);assert(before==flash.bytes);return 0;}
     assert(clean.through==total+1);
+    if(mode.find("audit-")==0){
+        const auto original=flash.bytes;
+        passageAudit.pass=mode!="audit-damaged";
+        if(mode!="audit-overnight"){
+            noteStorageIncident("PREBOOT_PASSAGE_UNCONFIRMED");reopen();
+            currentTimeMinute=minute=540;
+        }
+        drive(1);assert(passageAudit.starts==1);
+        if(mode=="audit-race") noteStorageIncident("SUMMARY_WRITE_FAILED");
+        if(mode=="audit-swap") tailOk=false;
+        drive(1);
+        if(mode=="audit-race"){assert(!strcmp(clean.reason,"SUMMARY_WRITE_FAILED") && clean.incident);return 0;}
+        if(mode=="audit-damaged" || mode=="audit-swap"){assert(clean.incident && clean.first==7 && flash.bytes==original);return 0;}
+        assert(!clean.incident && clean.first==1 && clean.through==total+1 && flash.bytes==original);
+        reopen();assert(!clean.incident && clean.first==1);currentTimeMinute=minute=1;
+        drive(9000);assert(journal.availableSlots()==3249 && !archiveWorker.copies);return 0;
+    }
     if(mode=="patrol" || mode=="patrol-power" || mode=="protected" || mode=="six-am"){
         auto patrol=next(total+2,20261204);
         patrol.show=4420;patrol.daily=1;memset(patrol.official,0,sizeof(patrol.official));

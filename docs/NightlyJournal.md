@@ -1,5 +1,11 @@
 # Production journal maintenance
 
+## Pre-reboot passage verification in 26.12.06.2-review
+
+A restart partway through a show can leave the clean-close receipt covering only the passages recorded after the restart. For that case both counters now check the earlier passages against the normal season CSV. A background reader compares the timestamp, daily passage number, passage duration, A-to-B time and time since the previous vehicle for every retained official crossing in the closed show. It checks all 24 official hour counts, the dated closing checkpoint and both summary reports. The Gate occupancy column can contain a number or `unknown` when entrance reporting was unavailable.
+
+A successful audit extends the saved receipt after checking the production card marker, its saved CSV tail and the current SD checkpoint. A hold whose only recorded issue is `PREBOOT_PASSAGE_UNCONFIRMED` then clears automatically. Home Assistant shows **No active SD recovery warning** on its next status update. A previously latched hold is eligible for a read-only morning check. Space is released during the usual midnight-to-6 a.m. window. Genuine write faults still require the existing recovery process. If there is no usable close receipt, the interval spans multiple shows, or the records disagree, the counter keeps the evidence. Firmware verification of recorded passages cannot reconstruct an unobserved physical crossing.
+
 ## Midnight cleanup and patrol traffic
 
 Routine production cleanup runs from 00:00 through 05:59 park time. It can proceed between passages. The normal detector, live MQTT and each counter's configured official show window continue to govern a patrol crossing. If an off-hours count checkpoint lands in the bank with the closed show, the worker checks the intervening records one at a time. It verifies the latest dated count state on the production card before moving that state to the surviving flash checkpoint. Official passages, unassigned events and storage incidents keep their existing evidence requirements. A later patrol can use another slot after cleanup.
