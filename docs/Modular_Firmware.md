@@ -2,6 +2,8 @@
 
 The [paired source comparison and current networking implementation](Shared_Counter_Firmware.md) records the December 5 parity correction.
 
+On December 5 the park broker timed out Car at 13:01:20 CST, two seconds after Gate. It accepted Car again at 13:39:32, a gap of 38 minutes 12 seconds. The extract records another accepted Car session at 16:09:38. Use the [Gate incident timeline](https://github.com/Gregovate/MSB-Gate-Counter-2025/blob/main/docs/incident-2026-12-05-gate.md#park-broker-evidence) for source line numbers, the different Gate recovery time and the remaining diagnostic questions.
+
 # Modular firmware — first implementation
 
 Status: DEVELOPMENT / TEST ONLY. No device upload is part of this change.
