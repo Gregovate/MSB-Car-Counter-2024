@@ -4,6 +4,8 @@
 #include "traffic/MqttReportingStatus.h"
 #include "traffic/CounterMqttSession.h"
 #include <atomic>
+#include <cstring>
+#include <esp_system.h>
 
 // Extracted from the production baseline; behavior fixes are separate changes.
 // Register the same five configured APs at the original setup position.
@@ -49,7 +51,7 @@ void setup_wifi() {
 namespace {
 // Only the main loop selects brokers. HTTP reads cached diagnostics without
 // touching PubSubClient while the handshake task owns its socket.
-enum class ReportingPhase { Starting, WaitingForWifi, Connecting, Connected, RetryWait, MissingBroker };
+enum class ReportingPhase { Starting, WaitingForWifi, Connecting, Connected, RetryWait, MissingBroker, AwaitingEcho };
 std::atomic<ReportingPhase> reportingPhase{ReportingPhase::Starting};
 
 void setReportingPhase(ReportingPhase phase) {
@@ -59,12 +61,56 @@ void setReportingPhase(ReportingPhase phase) {
 std::atomic<int> attemptedSlot{0}; // One-based, zero until the first attempt.
 std::atomic<unsigned long> connectAttempts{0};
 std::atomic<unsigned long> failedAttempts{0};
+std::atomic<unsigned long> echoTimeouts{0};
+
+// Foreground-owned. A successful QoS 0 write only acknowledges the local socket.
+// Mosquitto must route this non-retained message back to this exact session.
+constexpr char echoTopic[] = MQTT_PUB_HEARTBEAT "/probe";
+constexpr uint32_t probeIntervalMs = 15000;
+constexpr uint32_t echoTimeoutMs = 45000;
+uint32_t lastProbeAt = 0;
+uint32_t probeSequence = 0;
+char expectedEcho[18] = {}; // Eight hex digits each for the boot nonce and sequence.
+
+void receiveBrokerMessage(char* topic, uint8_t* payload, unsigned int length) {
+    if (std::strcmp(topic, echoTopic) != 0) {
+        callback(topic, payload, length);
+        return;
+    }
+    if (expectedEcho[0] && length == sizeof(expectedEcho) - 1 &&
+        std::memcmp(payload, expectedEcho, length) == 0) {
+        expectedEcho[0] = 0;
+        setReportingPhase(ReportingPhase::Connected);
+    }
+}
+
+void serviceBrokerEcho() {
+    const uint32_t now = millis();
+    const uint32_t elapsed = now - lastProbeAt;
+    if (expectedEcho[0]) {
+        if (elapsed < echoTimeoutMs) return;
+        ++echoTimeouts;
+    } else {
+        if (elapsed < probeIntervalMs) return;
+        static const uint32_t bootNonce = esp_random();
+        snprintf(expectedEcho, sizeof(expectedEcho), "%08lx-%08lx",
+                 static_cast<unsigned long>(bootNonce), static_cast<unsigned long>(++probeSequence));
+        lastProbeAt = now;
+        if (mqtt_client.publish(echoTopic, expectedEcho, false)) return;
+    }
+
+    // Only the foreground owns this established socket. Drop it without waiting
+    // for broker traffic. The existing handshake retries and sends current counts.
+    mqttSocket.stop();
+    expectedEcho[0] = 0;
+    setReportingPhase(ReportingPhase::RetryWait);
+}
 }
 
 MqttReportingStatus mqttReportingStatus() {
-    static const char* const labels[] = {"STARTING", "WAITING_FOR_WIFI", "CONNECTING", "CONNECTED", "RETRY_WAIT", "BROKER_NOT_CONFIGURED"};
+    static const char* const labels[] = {"STARTING", "WAITING_FOR_WIFI", "CONNECTING", "CONNECTED", "RETRY_WAIT", "BROKER_NOT_CONFIGURED", "AWAITING_BROKER_ECHO"};
     return {labels[static_cast<unsigned>(reportingPhase.load())], attemptedSlot.load(),
-            connectAttempts.load(), failedAttempts.load()};
+            connectAttempts.load(), failedAttempts.load(), echoTimeouts.load()};
 }
 
 void publishHello(const char* status, const char* msg, bool retainFlag) {
@@ -122,8 +168,10 @@ void MQTTreconnect() {
         // Even an immediately completed worker is consumed on a later pass.
         waitingForResult = false;
         if (pollMqttConnection(broker.username, broker.password)) {
-            if (prepareCounterMqttSession()) {
-                setReportingPhase(ReportingPhase::Connected);
+            if (prepareCounterMqttSession() && mqtt_client.subscribe(echoTopic)) {
+                expectedEcho[0] = 0;
+                lastProbeAt = uint32_t(millis()) - probeIntervalMs; // First proof is due now.
+                setReportingPhase(ReportingPhase::AwaitingEcho);
                 Serial.printf("Connected to MQTT server: %s:%d\n", broker.server, broker.port);
                 displayMqttStatus(true);
                 publishHello("online", OTA_Title " ONLINE", true);
@@ -153,8 +201,9 @@ void MQTTreconnect() {
     if (mqtt_client.getBufferSize() < 768) mqtt_client.setBufferSize(768);
     mqtt_client.setSocketTimeout(1);
     mqtt_client.setServer(broker.server, broker.port);
-    mqtt_client.setCallback(callback);
+    mqtt_client.setCallback(receiveBrokerMessage);
     Serial.printf("Trying MQTT server: %s:%d\n", broker.server, broker.port);
+    mqttSocket.stop(); // Every new attempt starts with a fresh TCP stream.
     waitingForResult = true;
     pollMqttConnection(broker.username, broker.password);
 }
@@ -169,13 +218,17 @@ void checkWiFiConnection() {
         MQTTreconnect();
         return;
     }
-    setReportingPhase(ReportingPhase::Connected);
+    if (reportingPhase.load() == ReportingPhase::WaitingForWifi) {
+        expectedEcho[0] = 0;
+        lastProbeAt = uint32_t(millis()) - probeIntervalMs;
+        setReportingPhase(ReportingPhase::AwaitingEcho);
+    }
     serviceConnectedBroker();
 }
 
 void serviceConnectedBroker() {
     mqttSocket.setReceiveLimit(mqtt_client.getBufferSize());
-    mqtt_client.loop();
+    if (mqtt_client.loop()) serviceBrokerEcho();
 }
 
 // Retained telemetry uses identical symbols and payloads in both projects.

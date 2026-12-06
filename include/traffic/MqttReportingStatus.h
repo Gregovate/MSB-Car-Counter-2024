@@ -7,6 +7,7 @@ struct MqttReportingStatus {
     int brokerSlot;
     unsigned long attempts;
     unsigned long failures;
+    unsigned long echoTimeouts;
 };
 
 MqttReportingStatus mqttReportingStatus();

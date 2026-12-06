@@ -58,7 +58,11 @@ int xTaskCreate(void(*fn)(void*),const char*,int,void*,int,void*) {
     return pdPASS;
 }
 void vTaskDelete(void*) {}
-void callback() {}
+unsigned ordinaryMessages = 0;
+void callback(char*, uint8_t*, unsigned int) { ++ordinaryMessages; }
+char probeTopic[] = MQTT_PUB_HEARTBEAT "/probe";
+String pendingReply;
+bool suppressReply = false;
 struct Client {
     bool online=false;
     int bytes=256;
@@ -66,7 +70,9 @@ struct Client {
     void setServer(const char* server,int port) {
         assert(!std::strcmp(server,parkHost) && port==parkPort);
     }
-    void setCallback(void(*)()) {}
+    using Callback = void(*)(char*, uint8_t*, unsigned int);
+    Callback onMessage = nullptr;
+    void setCallback(Callback cb) { onMessage = cb; }
     bool setBufferSize(int n) { bytes=n; return true; }
     int getBufferSize() {return bytes;}
     void setSocketTimeout(int) {}
@@ -77,13 +83,25 @@ struct Client {
         return online;
     }
     bool subscribe(const char*) { return connected() && allowSubscribe; }
-    bool publish(const char*,const char*,bool) { return connected(); }
+    bool publish(const char* topic,const char* body,bool retained) {
+        if (connected() && !std::strcmp(topic,probeTopic)) {
+            assert(!retained);
+            pendingReply = body;
+        }
+        return connected();
+    }
     bool connected() {return online;}
     void disconnect() {online=false;}
     int state() {return connected()?0:-2;}
-    void loop() {}
+    bool loop() {
+        if (connected() && !pendingReply.empty() && !suppressReply) {
+            onMessage(probeTopic, reinterpret_cast<uint8_t*>(&pendingReply[0]), pendingReply.size());
+            pendingReply.clear();
+        }
+        return connected();
+    }
 } mqtt_client;
-struct Socket { void setReceiveLimit(int) {} } mqttSocket;
+struct Socket { void setReceiveLimit(int) {} void stop() { mqtt_client.disconnect(); } } mqttSocket;
 int totalDailyCars=0, lastBeamAState=0, lastBeamBState=0;
 int snapshots=0, receivedDaily=-1;
 String seasonFolder="test-season", bootTimestamp="test-boot";
@@ -143,6 +161,37 @@ int main(int argc,char** argv) {
         mqtt_servers_count=2;
     }
 #endif
+    if (scenario=="silent" || scenario=="wrap") {
+        if (scenario=="wrap") ticks=UINT32_MAX-30000UL;
+        brokerAvailable=true;
+        service(8);
+        assert(mqttOnline() && snapshots==1 && receivedDaily==0);
+        assert(!std::strcmp(mqttReportingStatus().state,"CONNECTED"));
+        suppressReply=true;
+        service(16);
+        String stale=pendingReply;
+        assert(!stale.empty());
+        totalDailyCars=283;
+        // Other traffic and successful writes continue while the proof is missing.
+        char configTopic[]="config";
+        uint8_t wrong[]="12345678-deadbeef";
+        for (int i=0;i<35;++i) {
+            mqtt_client.onMessage(configTopic,wrong,sizeof(wrong)-1);
+            mqtt_client.onMessage(probeTopic,wrong,sizeof(wrong)-1);
+            service(1);
+        }
+        assert(ordinaryMessages==35 && mqttOnline() && snapshots==1);
+        service(14);
+        assert(mqttReportingStatus().echoTimeouts==1 && mqttOnline() && snapshots==2);
+        assert(receivedDaily==283 && pendingReply!=stale);
+        mqtt_client.onMessage(probeTopic,reinterpret_cast<uint8_t*>(&stale[0]),stale.size());
+        assert(!std::strcmp(mqttReportingStatus().state,"AWAITING_BROKER_ECHO"));
+        suppressReply=false;
+        service(120);
+        assert(!std::strcmp(mqttReportingStatus().state,"CONNECTED"));
+        assert(snapshots==2 && mqttReportingStatus().echoTimeouts==1);
+        return 0;
+    }
     if (scenario=="allocation") rejectTask=true;
     if (scenario=="subscription") allowSubscribe=false;
     if (scenario=="park" || scenario=="legacy") {
@@ -151,6 +200,22 @@ int main(int argc,char** argv) {
         assert(mqttOnline() && snapshots==1 && receivedDaily==0);
         brokerAvailable=false;
         mqtt_client.disconnect();
+    }
+    if (scenario=="extended") {
+        // Model the full 5h15m park reporting gap, then four setup failures.
+        service(5*3600+15*60);
+        assert(!mqttOnline() && mqttReportingStatus().attempts>=3700);
+        brokerAvailable=true;
+        allowSubscribe=false;
+        totalDailyCars=283;
+        const auto before=mqttReportingStatus().failures;
+        service(20);
+        assert(!mqttOnline() && mqttReportingStatus().failures>=before+4);
+        allowSubscribe=true;
+        service(6);
+        assert(mqttOnline() && receivedDaily==283 && snapshots==1);
+        assert(!std::strcmp(mqttReportingStatus().state,"CONNECTED"));
+        return 0;
     }
     unsigned previousSnapshots=snapshots;
     if (scenario=="subscription") brokerAvailable=true;

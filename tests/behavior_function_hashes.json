@@ -49,7 +49,7 @@
   "showTemperatureAverage": "4aee080af561db4767b71395472dc519c4496ef730fd6b3edd78b77023c18000",
   "rememberCompletedEnvironmentHour": "c5b9343686f73dff20a47339d110f2aa1cade6990da67efadcb40ffefb8b0247",
   "publishEnvironmentHourlyState": "5fb30bbe8f6fb714b33820d6eb03b9e8bafda0b3f771c2ae10675649ceb33362",
-  "setupFileManagerRoutes": "ef0ed8d5ba28354dee272080c400e5e4021720f2b6a4863cb04db9c09f1c3088",
+  "setupFileManagerRoutes": "1c21b68f7a9fb2403daa8067ebdb24271dcfe119e8b5a4bccfd74a5dd15bd73d",
   "listSDFiles": "ef1834e1ad72972635d4e969f70d66a4e2cd9c63e40e7ce3216ea8981454fbce",
   "hexBytes": "1cd8072bed13868fa9aa6dab532ea4d226a6dcf1e0697d5bb7689186a6165e18",
   "failInspection": "019d845ee5bc0d501e4f087a4e55e9802be4603d221fdc9c4ec9d11e96b7d0d1",
@@ -82,8 +82,8 @@
   "publishHourlySnapshot": "2845ed24ee32299eef3b440c6ed47820cb2c8e28efd41b76824207bec3bcfc58",
   "configureAdditionalWifiAccessPoints": "5b658e56bf999194665024e245a24760d0a16aba67a4e506a8e3a5b9c2ea140f",
   "setup_wifi": "fcc2055a7af2268051edce21344f0df7875ba599e7b314884d9b2b0eeb033ffe",
-  "MQTTreconnect": "5ef9a2e30450039b6a2cefd1ce7dfa25a320c9d4f530be2bcd570cd4a1540182",
-  "checkWiFiConnection": "7777eeb0c4d96b74c82ca0846491fe4eac76ff2690184a895bef6de65753046e",
+  "MQTTreconnect": "c41574a66624736dab4652812171ccf2d69b9259e38de66b6dc4172b18227f2a",
+  "checkWiFiConnection": "365a3040480d4950e0186f5d3a806af32228f7dcf329686cba0defade2710cbe",
   "recordSettingsRejection": "4da347c7aad7486fa92e4780876a7c55150c40b0a84d8fb5c4163197f3d7b632",
   "gateDevice": "e5d65fd41d2db6e87306389ab7ac5df51d3824a31393cc43208dce9b98c34810",
   "settingsToday": "93b8a81e97af2e11d5c0bfe41349233bb517fd3ded46830ed2eb89f376c3b1b8",
@@ -236,7 +236,7 @@
   "beginLiveDetection": "cf5e743e087e43b8a1dcb78fa0b9ed7b00660394ada1a0d15649e6a04c5f118b",
   "publishCurrentBeamLevels": "dbdbc104667f9fb7f39d22787067232d195d4d468e00481b166a290f123b3a4c",
   "retryLiveCountPublish": "008cc9e9c116f1554eddf9a9c3c41078dcb40da46ceb952f8aa6dc9c4d0ec4fe",
-  "serviceConnectedBroker": "a1170b4ce9e9a234006c43177d9f654b454112dc3f4c61e4048b4d402f242ead",
+  "serviceConnectedBroker": "b4e6488cd67564a59e07e4b8fdf27cf2ee3863052a9a9f054bf423898a0f83a3",
   "resetAccountingPassageAfterLoss": "738ed36476b15c9b82933b87b7669f723d60325137e36a287bdda1a56abd34e6",
   "reconcileDisplay": "330deac456a5a0c6c5f9e8df1755272afbcb078a7e176b9872095f29e95847b7",
   "datedSample": "85c1312f95811a2528825ac137feb58f0bfce4b8a2978632cebfd94715513671",
@@ -269,5 +269,7 @@
   "publishCounterReconnectSnapshot": "5f07320aea3babcf349aa0799a9defb4dadbc257b0c253c1c400e683b9138b6d",
   "publishHello": "3a58abaedac438997864a5b63f80f44c562515399d61dfbd5c06d5a1b14a0505",
   "subscribeCounterSettings": "f61eabeb48e5748ed8300cedbaa08e50ddeb36fd22d213fdc5c177b716fa3661",
-  "publishReconnectNetworkDiagnostics": "84f8fd26031ff881a0e45d2771c43dbc0c8dfbfe5467d0db260ecd49473394c1"
+  "publishReconnectNetworkDiagnostics": "84f8fd26031ff881a0e45d2771c43dbc0c8dfbfe5467d0db260ecd49473394c1",
+  "receiveBrokerMessage": "18182aafb39394a3ed3ee72771166561d383dda121b7aeec45f7edc5ced865de",
+  "serviceBrokerEcho": "8f1e5061af71cae70c424fc6873fa3d9245e4ec74565d9b8e5730d5efbd6dd72"
 }
