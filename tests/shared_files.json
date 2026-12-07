@@ -108,7 +108,8 @@
   "tests/test_closed_passage_audit.py": "31224b0c66b675c4005ae8fc21408b387cf9692ae96cede6dde50b9dea5c8bed",
   "include/traffic/OperatingPolicy.h": "93fed668dae7b14191837e36770d58dea51b198b43ae7ce6554ab18801d0e6b5",
   "tools/Install-MSB-ElegantOTAPro.ps1": "58960af4f031b1ef68b89963240cafacdeb3b0543b2fe386f2204bc4cc6d6acf",
-  "tools/prepare_counter_build.py": "b05b75763d118ce076e6efc700dcdfbc686bf7f7e4ac0d09728376a1ba5263ed",
+  "tools/prepare_counter_build.py": "5c371bc6e84074df1274c2bb739cc37b5e3519e4c0913d083a40e532ba73c6d0",
   "tools/flash_counter_wifi.py": "fd01481ecc912debd8d5ec49ead950baddb7fd5c7c0716e5ba3cb22f9ed0f58e",
-  "tests/test_workstation_ota.py": "776d1e9d74020a7611412ea23d801380bf886033b44a24c7cc3c4ec09c1b5bcd"
+  "tests/test_workstation_ota.py": "776d1e9d74020a7611412ea23d801380bf886033b44a24c7cc3c4ec09c1b5bcd",
+  "tests/test_private_build_inputs.py": "9b8109e12e1b4de4cb147555f8b19244ce1e077554646e824a73ceb2cb2170c8"
 }

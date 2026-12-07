@@ -44,13 +44,23 @@ The MSB Car Counter 2024 is a sophisticated vehicle traffic monitoring system de
 
 ### Building and flashing from any park PC
 
+The laptop, Show PC and Office PC share one private build folder. On the laptop, create `G:\Shared drives\Display Folders\Arduino Code\MSB-Counter-Private` with access limited to firmware maintainers. Copy these items into it once.
+
+| Inside the shared folder | Copy from the laptop |
+|---|---|
+| `CarCounter\secrets.h` | Car project’s `include\secrets.h` |
+| `GateCounter\secrets.h` | Gate project’s `include\secrets.h` |
+| `lib\ElegantOTAPro-3-1-4\` | The entire ElegantOTA Pro library folder, including its `src` folder and package files |
+
+Pull the current `main` in each counter checkout on the PC you are using. The Windows build uses a project's own `include\secrets.h` when present. On a PC without that file, the compiler reads the matching Car or Gate header directly from the shared folder. Keep the drive mounted for those builds.
+
 Open this counter's existing checkout in VS Code. Its folder can have any name or location. In PlatformIO, expand **Project Tasks → az-delivery-devkit-v4**.
 
-- **General → Build** compiles locally. The first Windows build with a missing ElegantOTA Pro library finds the licensed package on the mounted Google shared drive and verifies its copy in this project's Git-ignored `lib` directory. Later builds use the local copy.
+- **General → Build** compiles locally. The first Windows build with a missing ElegantOTA Pro library takes the licensed package from the shared folder and verifies its copy in this project's Git-ignored `lib` directory. Later builds use the local copy.
 - **Custom → Flash over Wi-Fi** builds the firmware, verifies the device identity, sends the image once through ElegantOTA, and waits for the new boot and firmware version. Select this action when ready to reboot the counter. A completed update prints `VERIFIED`. Car uses `192.168.3.31` and Gate uses `192.168.3.30`.
 - From the PlatformIO terminal in the project, the equivalent commands are `pio run` and `pio run -t flash_wifi`. The ordinary PlatformIO Upload target remains available for USB.
 
-PlatformIO installs the same AsyncTCP 3.3.2 and ESPAsyncWebServer 3.6.0 versions for both projects. Each project uses its own private `include/secrets.h` for the park network. Keep this file and the licensed library outside Git. To select a different licensed source explicitly, set `MSB_ELEGANTOTA_SOURCE` to the package directory, its header or its ZIP. A workstation needs the PlatformIO toolchain and access to the counter's IP for Wi-Fi flashing.
+PlatformIO installs the same AsyncTCP 3.3.2 and ESPAsyncWebServer 3.6.0 versions for both projects. The two park headers and the licensed library stay outside Git. To select a different licensed source explicitly, set `MSB_ELEGANTOTA_SOURCE` to the package directory, its header or its ZIP. A workstation needs the PlatformIO toolchain and access to the counter's IP for Wi-Fi flashing.
 
 ### Hardware Requirements
 - ESP32 (DOIT DevKit V1 recommended)
