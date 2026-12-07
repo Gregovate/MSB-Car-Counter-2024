@@ -37,7 +37,8 @@ async function status() {
     const s = JSON.parse(await get('/storageStatus'));
     const gate = s.device === 'espGateCounter';
     season = s.seasonFolder;
-    document.getElementById('title').textContent = (gate ? 'Gate' : 'Car') + ' Counter File Manager';
+    document.title = (gate ? 'Gate' : 'Car') + ' Counter File Manager';
+    document.getElementById('title').textContent = document.title;
     document.getElementById('identity').textContent = s.device + ' · ' + s.firmware;
     document.getElementById('archives').textContent = 'Season: ' + season + ' · SD recovery records: ' + season + '/TrafficJournal · SD files are not automatically deleted.';
     const grid = document.getElementById('health');

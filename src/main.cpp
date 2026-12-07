@@ -8,6 +8,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 26.12.07.1-review — Apply midnight settings after RTC rollover and identify the file manager tab.
  * 26.12.06.2-review — Verify a closed show against passage files after a reboot.
  * 26.12.06.1-review — Publish paired MQTT diagnostics in a shared order and show the SD hold reason.
  * 26.12.05.3-review — Verify broker round trips and reconnect on silent reporting loss.
@@ -184,7 +185,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.12.06.2-review";
+const char FWVersion[] = "26.12.07.1-review";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"

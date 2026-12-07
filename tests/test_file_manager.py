@@ -113,7 +113,7 @@ let archiveState='SD_OFFLINE_FLASH_ONLY';
 global.fetch=async(url)=>({ok:true,text:async()=>url==='/storageStatus'?JSON.stringify({device,sdRecoveryReason:reason,passageDebugSaveFailures:0,firmware:'test',seasonFolder:'/GC/2026',sdAvailable:false,countsReady:true,journalHealth:'OK',journalArchive:archiveState,journalFreeRecords:1200,beamCaptureHealth:'OK',beamCaptureDropped:0,passageDebugSaveFailures:0,daily:3,show:21}):'SD OFFLINE'});
 '''
   checks=r'''
-setImmediate(async()=>{assert.equal(elements.title.textContent,'Gate Counter File Manager');assert.equal(elements.health.children.at(-1).textContent,'Season exits');assert.equal(elements.directory.value,'/GC/2026');assert.equal(elements.health.children.length,9);assert.equal(elements.files.textContent,'SD OFFLINE');assert(elements.health.children[0].className.includes('bad'));
+setImmediate(async()=>{assert.equal(document.title,'Gate Counter File Manager');assert.equal(elements.title.textContent,document.title);assert.equal(elements.health.children.at(-1).textContent,'Season exits');assert.equal(elements.directory.value,'/GC/2026');assert.equal(elements.health.children.length,9);assert.equal(elements.files.textContent,'SD OFFLINE');assert(elements.health.children[0].className.includes('bad'));
  for (const [state, expectedClass, expectedText] of [
    ['IDLE', 'metric good', 'Idle'],
    ['SD_RECOVERY_REQUIRED', 'metric bad', 'Inspect SD — records held'],
@@ -136,6 +136,7 @@ setImmediate(async()=>{assert.equal(elements.title.textContent,'Gate Counter Fil
  assert.match(elements.health.children[3].valueNode.textContent,/Pre-reboot passage unverified/);
  const gateLabels=elements.health.children.map(i=>i.textContent);
  device='espCarCounter';await status();
+ assert.equal(document.title,'Car Counter File Manager');assert.equal(elements.title.textContent,document.title);
  const carLabels=elements.health.children.map(i=>i.textContent);
  assert.deepEqual(carLabels.slice(0,7),gateLabels.slice(0,7));
  assert.deepEqual(carLabels.slice(7),['Daily entries','Show total','Passage debug save failures since boot']);

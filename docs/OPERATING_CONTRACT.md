@@ -223,3 +223,9 @@ Both counters last reported 26.12.03.2 in the park. The following results are fr
 Each repository passed 54 host tests for this candidate, including power-cut recovery and the existing recording-window and reset cases. Both peer source checks passed.
 
 Run the host suites with `python -m unittest discover -s tests` from each checkout. Run `python tools/verify_modular.py --peer <other-checkout>` to verify shared source and the pinned device contracts.
+
+## Operating settings at midnight (26.12.07.1-review)
+
+Home Assistant publishes dated operating settings every five minutes, including midnight park time. On December 7 the Car Counter recorded the December 7 packet at 23:59:59 on December 6. Both devices allow an otherwise valid transaction for the next calendar day to wait in RAM during the last five seconds of their RTC day. They keep the current settings active and recheck the date one second after the expected rollover through the normal scheduler. Duplicate deliveries do not extend the wait. The usual validation, persistence and recording-year rules still apply. If the RTC fails to advance, the counter publishes a rejection.
+
+Use `System/settingsHealth` for current status, `System/settingsLastRejection` for the last rejected packet and its RTC timestamp, and `State/operatingSettings` for the accepted settings. A historical notification can remain visible after health returns to OK. Both counters publish rejection details when a rejection occurs.

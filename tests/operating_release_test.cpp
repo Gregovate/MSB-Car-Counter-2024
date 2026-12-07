@@ -18,7 +18,76 @@ void vehicle() {
     serviceCountState();serviceEventReset();++totalDailyCars;++hourlyCount[rtc.now().hour()];
     recordOfficialVehicle();assert(persistCountState());
 }
+void testMidnightSettings() {
+    const char* topic="msb/traffic/TestCounter/Config/operatingSettings";
+    const char* tomorrow="1,1020,1260,10,25,0,20261207,60000,100,20261231,20261224,2026";
+    const char* revised="1,1020,1260,10,25,0,20261207,61000,100,20261231,20261224,2026";
+    legacy();
+    rtc.current=DateTime(2026,12,6,23,59,59);
+    configure(true);
+    settings.issuedDate=20261206;
+    const auto originalFiles=disk;
+    const int daily=totalDailyCars,season=totalShowCars;
+    const auto rejections=settingsRejectionCount;
+    messages.clear();
+    handleOperatingCommand(topic,tomorrow);
+    ticks+=1300;
+    handleOperatingCommand(topic,revised);
+    serviceShowSchedule();
+    assert(settings.issuedDate==20261206 && disk==originalFiles && messages.empty());
+    rtc.current=DateTime(2026,12,7,0,0,1);
+    ticks+=700;
+    serviceShowSchedule(); // No MQTT replay needed, even when counts aren't ready.
+    assert(settingsHealth=="OK" && settings.issuedDate==20261207 && settings.alarmMs==61000);
+    assert(settingsRejectionCount==rejections && totalDailyCars==daily && totalShowCars==season);
+    traffic::OperatingSettings persisted;
+    assert(readSettingsCopy("/operating-settings.a",persisted) && persisted.issuedDate==20261207);
+    assert(readSettingsCopy("/operating-settings.b",persisted) && persisted.alarmMs==61000);
+
+    // Expire a duplicate on the original deadline when the RTC doesn't tick.
+    rtc.current=DateTime(2026,12,6,23,59,59);
+    configure(true);
+    settings.issuedDate=20261206;
+    handleOperatingCommand(topic,tomorrow);
+    ticks+=1750;
+    handleOperatingCommand(topic,tomorrow);
+    ticks+=250;
+    serviceShowSchedule();
+    assert(settingsHealth=="REJECTED_INVALID_SETTINGS" && settings.issuedDate==20261206);
+    assert(lastSettingsRejection.find("FUTURE_ISSUED_DATE")!=std::string::npos);
+    handleOperatingCommand(topic,tomorrow);
+    assert(rolloverSettings.issuedDate==0);
+    rtc.current=DateTime(2026,12,7,0,0,1);
+    handleOperatingCommand(topic,tomorrow);
+    assert(settingsHealth=="OK" && settings.issuedDate==20261207);
+
+    // A current configuration replay resolves a rejection without hiding SD faults.
+    settingsHealth="SAVE_FAILED_KEEP_PREVIOUS";
+    handleOperatingCommand(topic,"malformed");
+    assert(settingsHealth=="REJECTED_INVALID_SETTINGS");
+    handleOperatingCommand(topic,tomorrow);
+    assert(settingsHealth=="SAVE_FAILED_KEEP_PREVIOUS");
+
+    // Month-end uses the actual calendar. A later date or a newer malformed
+    // payload must never be applied by a pending rollover.
+    rtc.current=DateTime(2026,11,30,23,59,55);
+    configure(true);
+    settings.issuedDate=20261130;
+    const char* first="1,1020,1260,10,25,0,20261201,60000,100,20261231,20261224,2026";
+    handleOperatingCommand(topic,tomorrow);
+    assert(settingsHealth=="REJECTED_INVALID_SETTINGS" && rolloverSettings.issuedDate==0);
+    handleOperatingCommand(topic,first);
+    assert(rolloverSettings.issuedDate==20261201);
+    handleOperatingCommand(topic,"malformed");
+    assert(rolloverSettings.issuedDate==0 && settings.issuedDate==20261130);
+    handleOperatingCommand(topic,first);
+    rtc.current=DateTime(2026,12,1,0,0,1);ticks+=6000;
+    serviceShowSchedule();
+    assert(settings.issuedDate==20261201 && settingsHealth=="OK");
+}
+
 int main() {
+    testMidnightSettings();
     traffic::OperatingSettings parsed;
     assert(traffic::parseOperatingSettings("1,1020,1260,10,25,30,20261127,60000,100,20261231,20261224,2026",parsed,2026));
     for(const char* invalid:{"", "1,1020,1260,10,25,30,20261127,60000,100,20261231,20261224,2025",
@@ -26,8 +95,8 @@ int main() {
         "1,1020,1260,10,25,0,20261127,60000x,100,20261231,20261224,2026",
         "1,1020,1260,10,25,0,20261127,60000,100,20261231,20261224,2026,7"})
         assert(!traffic::parseOperatingSettings(invalid,parsed,2026));
-    // Reproduce a next-day HA transaction arriving before RTC local midnight.
-    legacy();rtc.current=DateTime(2026,11,16,23,59,58);configure(false);
+    // A future date outside the rollover tolerance is a real rejection.
+    legacy();rtc.current=DateTime(2026,11,16,23,59,54);configure(false);
     settings.issuedDate=20261116;
     const char* settingsTopic="msb/traffic/TestCounter/Config/operatingSettings";
     const char* nextDay="1,1020,1260,-1,10,0,20261117,60000,500,20261231,20261224,2026";
@@ -38,7 +107,7 @@ int main() {
     assert(lastSettingsRejection.find("FUTURE_ISSUED_DATE")!=std::string::npos);
     assert(lastSettingsRejection.find("\"receivedIssuedDate\":20261117")!=std::string::npos);
     assert(lastSettingsRejection.find("\"acceptedIssuedDate\":20261116")!=std::string::npos);
-    assert(lastSettingsRejection.find("2026-11-16 23:59:58")!=std::string::npos);
+    assert(lastSettingsRejection.find("2026-11-16 23:59:54")!=std::string::npos);
     assert(disk==beforeDisk && totalDailyCars==beforeDaily && totalShowCars==beforeShow);
     bool retainedEvidence=false;
     for(size_t i=0;i<messages.size();++i)

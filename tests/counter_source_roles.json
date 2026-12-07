@@ -33,7 +33,6 @@
     "include/traffic/ClockService.h": "Calendar service declarations.",
     "include/traffic/Firmware.h": "Composition of enabled services.",
     "include/traffic/MqttService.h": "MQTT device handlers.",
-    "include/traffic/OperatingPolicy.h": "Count windows and reset semantics.",
     "include/traffic/RuntimeState.h": "Device state declarations.",
     "include/traffic/StorageService.h": "Storage interfaces.",
     "include/traffic/VehicleDetector.h": "Passage handlers.",

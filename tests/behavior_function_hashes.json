@@ -92,14 +92,14 @@
   "writeSettingsCopy": "b2e6022d0e244ca85a10680d3a99bcf0098a15337d16f2f848f051cdfee46316",
   "armUpcomingReset": "8ccf42f83dc8def3152668f651241b45a5a7c02fd8019b0cad276253f3ed518e",
   "applyDetectorSettings": "87e91bcfb08a75d058e17619b299b6cba2f70c1dfd6c2858917cb9386ca0c28d",
-  "initializeOperatingSettings": "5ad747a4a1fdc350f4e99abfb86ad39dba7e3ca83c56403b5287e30d95690025",
+  "initializeOperatingSettings": "1c08df044b2d662e6f49e26eba439e7b89659240371e1d6459296acc89f5ed20",
   "effectiveExtension": "485917ffe4720610561b7b95322a6c4bc21496459a0c7f61374613ca7df12056",
   "effectiveShowEnd": "c61ab3885d2e73da2d7b20b96e2b1099cb36741bb3f1086af1b4573a329b82fb",
   "officialShowNow": "d603dc4e20874dd84576619de2335aa49201d87b8618dd57024cf140838e85cc",
   "publishOperatingSettings": "7548c0d6c936d1ae810e13261230fc945ebafde66aff740ef5c9482805073fff",
-  "handleOperatingCommand": "d5a93447c7b6583ad02a92056499978a0d9d96dad0fe79b8553bff454c72069f",
+  "handleOperatingCommand": "a3085bdae7f35442203c4fff3e2171c049c0ad7d8832032ea77375b3af909b7f",
   "serviceEventReset": "e733f9fac2122ecb97804d2eef098a36793c30b35ac5f5f6dae4f5a2ad13c1ee",
-  "serviceShowSchedule": "43402f27f0ba8e83e23f4ac4499167d0b5a57f7fb4d71e74ec9d71262f373acf",
+  "serviceShowSchedule": "26f93bcec29ad529348648d34faaddd5c44ca0f09cfac5fb556135de0f05f487",
   "officialSeriesCanStart": "98476aaf3f694dcad4a15442f4ab433c429bf62ee01483470c139276ac414713",
   "operatingSeasonEndDate": "61fa94609a3742ad60d0bf77a39c5264efb8550c6805c883e92d7e28cbd8ba1d",
   "operatingDownDate": "4689999aec05f047b35e83409bf8c186e77582f5c1d75b967e6826bdd352ab1c",
@@ -278,5 +278,9 @@
   "publishDeviceAlarm": "aee35c0e2b5df7db9f817c81631d8bb8606e687f273cb0bfbd7ae5c8be648e02",
   "publishDeviceDiagnostics": "1a5e8a2cf1490285370afd651ec96248618ad03208cd2cefc5eb7ea2a9b21107",
   "subscribeDeviceTopics": "c8fd5d1d819749b235c4ae9dd1aeafb74bd9b84354ec65bf3d397c63593448d1",
-  "servicePrebootPassageAudit": "5020c7ad61842a0a9b2181b58f5ac4e64be7ba09a4522ba62253fb30507a9446"
+  "servicePrebootPassageAudit": "5020c7ad61842a0a9b2181b58f5ac4e64be7ba09a4522ba62253fb30507a9446",
+  "rejectSettings": "406872e1623638b102a374681e33a3017876f3bd7e4283eab394ae95a319a77e",
+  "applySettings": "ba13c39ce0dcaac25669ea4daf67b7cdb7fb01e76bcb42b04c04565ad73b557a",
+  "receiveSettings": "4fbf1e29df5075a8604d230b77296048db6f93069f21aa42dfa18ca563c853db",
+  "serviceRolloverSettings": "37b720e38e20bcdaa786f306e369db3de6c03f10b70d29ae663402026d1ca68b"
 }
