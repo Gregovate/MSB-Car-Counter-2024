@@ -69,7 +69,7 @@
   "src/services/RecordingCalendar.cpp": "ea566d4c5ba4d6e5c9d0ee76e279f0ec7326143eaf286596b54d86dda655ad34",
   "include/traffic/SeasonFolder.h": "7732bd777487d53fa0c2907c03628d12d05fbc82fcc4bbe937b41f8635ac2bb2",
   "tests/test_season_folder.py": "80199f1261e4c7287a934b99b2b1e718267461e568c3426da93f1ef76cfd3aa8",
-  "platformio.ini": "57e99c83c90c4c3e269fafa863610c7a8c592949ec635388b88fee1871382f7e",
+  "platformio.ini": "f636432559f6dc4d721d82514e8fb1aa29de83a9f604640db957718272cf48cc",
   "docs/Shared_Season_Path_and_Gate_Warnings_20261124.md": "ff77ce87c2a3e34e9c88fffb8b3f50de89e6c4092eddd61a10651baa596cfde1",
   "tools/verify_modular.py": "62a6ed0480cea220376eaad4ad7c6f471cbca4f37b6916953205809420beca84",
   "tests/test_verify_modular_portability.py": "39615d3779c295df9451c56377e6e2f80818a6d56a2d5e9434ae76dd1b2e4663",
@@ -106,5 +106,9 @@
   "include/traffic/DeferredClosedPassageAudit.h": "3e9c6aa9603c5c88df38829e19ed925e8588c0a6ced31a202de49c78514a7a62",
   "tests/closed_passage_audit_test.cpp": "0c5f19a6f545846a4b3cd67601db5c10a81df6878459a9424120292cf39014b7",
   "tests/test_closed_passage_audit.py": "31224b0c66b675c4005ae8fc21408b387cf9692ae96cede6dde50b9dea5c8bed",
-  "include/traffic/OperatingPolicy.h": "93fed668dae7b14191837e36770d58dea51b198b43ae7ce6554ab18801d0e6b5"
+  "include/traffic/OperatingPolicy.h": "93fed668dae7b14191837e36770d58dea51b198b43ae7ce6554ab18801d0e6b5",
+  "tools/Install-MSB-ElegantOTAPro.ps1": "58960af4f031b1ef68b89963240cafacdeb3b0543b2fe386f2204bc4cc6d6acf",
+  "tools/prepare_counter_build.py": "b05b75763d118ce076e6efc700dcdfbc686bf7f7e4ac0d09728376a1ba5263ed",
+  "tools/flash_counter_wifi.py": "fd01481ecc912debd8d5ec49ead950baddb7fd5c7c0716e5ba3cb22f9ed0f58e",
+  "tests/test_workstation_ota.py": "776d1e9d74020a7611412ea23d801380bf886033b44a24c7cc3c4ec09c1b5bcd"
 }

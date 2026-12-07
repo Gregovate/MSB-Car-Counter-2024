@@ -42,6 +42,16 @@ The MSB Car Counter 2024 is a sophisticated vehicle traffic monitoring system de
 
 ## Setup Instructions
 
+### Building and flashing from any park PC
+
+Open this counter's existing checkout in VS Code. Its folder can have any name or location. In PlatformIO, expand **Project Tasks → az-delivery-devkit-v4**.
+
+- **General → Build** compiles locally. The first Windows build with a missing ElegantOTA Pro library finds the licensed package on the mounted Google shared drive and verifies its copy in this project's Git-ignored `lib` directory. Later builds use the local copy.
+- **Custom → Flash over Wi-Fi** builds the firmware, verifies the device identity, sends the image once through ElegantOTA, and waits for the new boot and firmware version. Select this action when ready to reboot the counter. A completed update prints `VERIFIED`. Car uses `192.168.3.31` and Gate uses `192.168.3.30`.
+- From the PlatformIO terminal in the project, the equivalent commands are `pio run` and `pio run -t flash_wifi`. The ordinary PlatformIO Upload target remains available for USB.
+
+PlatformIO installs the same AsyncTCP 3.3.2 and ESPAsyncWebServer 3.6.0 versions for both projects. Each project uses its own private `include/secrets.h` for the park network. Keep this file and the licensed library outside Git. To select a different licensed source explicitly, set `MSB_ELEGANTOTA_SOURCE` to the package directory, its header or its ZIP. A workstation needs the PlatformIO toolchain and access to the counter's IP for Wi-Fi flashing.
+
 ### Hardware Requirements
 - ESP32 (DOIT DevKit V1 recommended)
 - DHT22 sensor
