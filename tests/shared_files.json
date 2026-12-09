@@ -111,5 +111,6 @@
   "tools/prepare_counter_build.py": "5c371bc6e84074df1274c2bb739cc37b5e3519e4c0913d083a40e532ba73c6d0",
   "tools/flash_counter_wifi.py": "fd01481ecc912debd8d5ec49ead950baddb7fd5c7c0716e5ba3cb22f9ed0f58e",
   "tests/test_workstation_ota.py": "776d1e9d74020a7611412ea23d801380bf886033b44a24c7cc3c4ec09c1b5bcd",
-  "tests/test_private_build_inputs.py": "9b8109e12e1b4de4cb147555f8b19244ce1e077554646e824a73ceb2cb2170c8"
+  "tests/test_private_build_inputs.py": "9b8109e12e1b4de4cb147555f8b19244ce1e077554646e824a73ceb2cb2170c8",
+  "tools/Collect-CounterPassageLogs.ps1": "a257571700de922d3de28d171a1457be0766acb5449cbd96c9d6738411e6fdac"
 }
