@@ -498,7 +498,7 @@ void servicePassageExports() {
 }
 
 void saveDailyShowSummary() {
-    flagDailyShowSummarySaved=writeOfficialSummaries();
+    writeOfficialSummaries();
 }
 
 void getSavedValuesOnReboot() {

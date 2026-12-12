@@ -14,6 +14,7 @@ void reboot() {
     totalDailyCars=totalShowCars=0;
     for(auto& n:hourlyCount)n=0;
     flagDailyShowStartReset=false;
+    completedShowSummaryDate=0;
 }
 std::string row(const char* date, int hour=16,int count=40) {
     std::string s=date;for(int i=0;i<24;++i)s+=","+std::to_string(i==hour ? count : 0);return s+"\n";

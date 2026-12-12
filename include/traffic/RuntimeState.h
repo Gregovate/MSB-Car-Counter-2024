@@ -119,7 +119,8 @@ extern bool flagDaysRunningReset;
 extern bool flagMidnightReset;
 extern bool flagDailyShowStartReset;
 extern bool flagDailySummarySaved;
-extern bool flagDailyShowSummarySaved;
+// YYYYMMDD of the verified reports and closing checkpoint. Zero means unconfirmed.
+extern uint32_t completedShowSummaryDate;
 extern bool flagHourlyReset;
 extern bool showTime;
 extern bool resetFlagsOnce;

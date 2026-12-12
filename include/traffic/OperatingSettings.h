@@ -8,6 +8,7 @@ bool officialShowNow();
 int effectiveShowEnd();
 int effectiveExtension();
 void recordOfficialVehicle();
+void invalidateShowSummaryForDate(uint32_t date);
 bool writeOfficialSummaries();
 int readNightlyReport(bool buckets,String& csv);
 void applyOperatingDetector(int alarmMs,int detectMs);

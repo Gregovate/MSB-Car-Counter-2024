@@ -361,8 +361,10 @@ void serviceCountState(bool allowPeriodicCheckpoint) {
         const uint32_t closingDate = countDate;
         bool hadOfficial = false;
         for (auto bucket : officialHourly) if (bucket) hadOfficial = true;
+        // Use the day being closed, even if MQTT already applied tomorrow's settings.
         const bool outputsComplete = officialCountsComplete && !pendingVehicles &&
-            (!hadOfficial || (flagDailyShowSummarySaved && hourlyExportHealth=="OK" && !hourlyCsvBusy()));
+            (!hadOfficial || (completedShowSummaryDate==closingDate &&
+                              hourlyExportHealth=="OK" && !hourlyCsvBusy()));
         if (today/10000==countDate/10000) {
             // Archive the exact closed day before either alternating checkpoint
             // can be replaced. Failed archive blocks new checkpoints, not sensing.
@@ -380,7 +382,7 @@ void serviceCountState(bool allowPeriodicCheckpoint) {
         officialCountsComplete=true;
         for (int i=0;i<24;++i) { hourlyCount[i]=0;officialHourly[i]=0; }
         flagDailyShowStartReset=false;
-        flagDailyShowSummarySaved=false;
+        completedShowSummaryDate=0;
         flagDailySummarySaved=false;
         flagDaysRunningReset=false;
         daysRunning=recordingDaysRunning();
@@ -511,7 +513,7 @@ void resetSessionRam() {
     totalDailyCars=totalShowCars=0;
     memset(hourlyCount,0,sizeof(unsigned int)*24);
     memset(officialHourly,0,sizeof(officialHourly));
-    flagDailyShowSummarySaved=false; flagDailySummarySaved=false;
+    completedShowSummaryDate=0; flagDailySummarySaved=false;
 }
 
 uint32_t officialCountDate() {return countsReady() && countToday()==countDate ? countDate : 0;}

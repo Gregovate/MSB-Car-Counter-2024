@@ -100,7 +100,7 @@ void callback(char* topic, byte* payload, unsigned int length) {
     if (handleOperatingCommand(topic,message)) return;
     String command(topic);
     if(command==String(topic_base_path)+"/Config/resetDaysRunning") {
-        if(acceptDaysRunning(message))flagDailyShowSummarySaved=false;
+        if(acceptDaysRunning(message)) invalidateShowSummaryForDate(officialCountDate());
         return;
     }
     if (command==String(topic_base_path)+"/Config/showStartDate") {

@@ -189,10 +189,22 @@ void recordOfficialVehicle() {
     if (productionActive() || officialShowNow()) { ++totalShowCars;++officialHourly[countEventTime().hour()]; }
 }
 
+void invalidateShowSummaryForDate(uint32_t date) {
+    // Changes to today's schedule or DaysRunning require a fresh pair of reports.
+    // Never discard a different day's proof while it awaits the rollover decision.
+    if (completedShowSummaryDate==date) completedShowSummaryDate=0;
+}
+
 bool writeOfficialSummaries() {
-    if (!countsReady() || !officialCountsComplete) { summaryHealth="INCOMPLETE_COUNTS_KEEP_FILES";return false; }
+    const DateTime now=rtc.now();
+    const uint32_t dateKey=now.year()*10000UL+now.month()*100UL+now.day();
+    if (!dateKey || officialCountDate()!=dateKey) {
+        summaryHealth="INCOMPLETE_COUNTS_KEEP_FILES";return false;
+    }
+    invalidateShowSummaryForDate(dateKey);
+    if (!officialCountsComplete) { summaryHealth="INCOMPLETE_COUNTS_KEEP_FILES";return false; }
     if (SD.cardType()==CARD_NONE) { summaryHealth="SD_UNAVAILABLE";return false; }
-    DateTime now=rtc.now();char date[16];
+    char date[16];
     snprintf(date,sizeof(date),"%04d-%02d-%02d",now.year(),now.month(),now.day());
     unsigned int before=0,total=0;
     for(int i=0;i<17;++i) before+=(productionActive() ? officialHourly[i] : hourlyCount[i]);
@@ -231,5 +243,8 @@ bool writeOfficialSummaries() {
             recordingDaysRunning(),before,c6,c7,c8,c9,totalShowCars,averageText,suffix);
         publishMQTT(MQTT_PUB_SUMMARY,legacy);
     }
-    return a && b && commitClosingCheckpoint();
+    // Neither a CSV alone nor the retained summaryExport status proves a close.
+    if (!a || !b || !commitClosingCheckpoint()) return false;
+    completedShowSummaryDate=dateKey;
+    return true;
 }

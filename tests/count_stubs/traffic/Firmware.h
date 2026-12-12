@@ -119,7 +119,8 @@ inline void publishMQTT(const char* t,const String& s,bool retain=false){message
 #include "traffic/CountPersistence.h"
 inline int recordingYear(){return rtc.now().year();}
 inline int recordingDaysRunning(){return 0;}
-inline bool flagDailyShowStartReset=false,flagDailyShowSummarySaved=false,flagDailySummarySaved=false,flagDaysRunningReset=false;
+inline uint32_t completedShowSummaryDate=0;
+inline bool flagDailyShowStartReset=false,flagDailySummarySaved=false,flagDaysRunningReset=false;
 inline unsigned int dayOfMonth=0,lastDayOfMonth=0,hourlyCount[24]{};
 inline String fileName1="/EnterTotal.txt",fileName2="/ShowTotal.txt",fileName3="/DayOfMonth.txt",fileName5="/HourlyData.csv";
 inline File recordingOpen(const String&p,const char* mode){
@@ -233,7 +234,9 @@ inline bool productionRequested(){return false;}
 inline bool requestProductionSession(){return true;}
 inline bool productionCardMatches(){return true;}
 #endif
+#ifndef TEST_CLOSING_CHECKPOINT
 inline bool commitClosingCheckpoint(){return true;}
+#endif
 inline String occupancyText(){return String(carCounterCars-totalDailyCars);}
 inline uint32_t beamCaptureDropped(){return 0;}
 inline DateTime recordingShowStart(){return DateTime(recordingYear(),11,27);}

@@ -1,6 +1,6 @@
 {
-  "tests/count_stubs/traffic/Firmware.h": "e1bcfc35e06604a4903ab89298f3090123613406c606ce0595b40903573cfa95",
-  "src/services/OperatingSettings.cpp": "524cef0776f23b9b6363d1b471f7d303b9792349d1b8f6361055f7b0750e693e",
+  "tests/count_stubs/traffic/Firmware.h": "ac6d480c0a63f43b740c0703b6dd6fe7c0a185924b7cd8f41da1d852fef42f73",
+  "src/services/OperatingSettings.cpp": "ea0d9771a10394011d4d7e5ec495c65cf25b0fedc73637614760512dab42c8f4",
   "tests/operating_release_test.cpp": "e4bffad92aca296192ec40ac0019802572d316f5939551bf40f2c23ca33923b6",
   "include/traffic/JournalInspection.h": "d67ce65a83f8f0092f28c5991407021a082081559e898dde21554ab0fcc7be15",
   "src/services/JournalInspection.cpp": "53ea30f446d0a9b81de5745f0225645362ae0111d1680fc291c62283c7cf8acd",

@@ -129,6 +129,9 @@ def main():
                             r'traffic :: MqttSocket \1 ;', expected_state)
     # Both repositories now give the same socket object to PubSubClient.
     expected_state = re.sub(r'\besp(?:Car|Gate)Counter\b(?=\s*[;)])', 'mqttSocket', expected_state)
+    # Migrate only the old summary flag. An empty date must still be the boot default.
+    expected_state = expected_state.replace('bool flagDailyShowSummarySaved = false;',
+                                            'uint32_t completedShowSummaryDate = 0;')
     if tokens(state) != tokens(expected_state):
         raise SystemExit('FAIL: state initialization values or ordering changed')
     state_header = mask_comments((root / 'include/traffic/RuntimeState.h').read_text(encoding="utf-8"))

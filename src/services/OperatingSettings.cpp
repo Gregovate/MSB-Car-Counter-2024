@@ -153,7 +153,8 @@ void applySettings(const traffic::OperatingSettings& proposed,const DateTime& no
         settingsHealth=nvsOk ? "OK":"OK_SD_NVS_FAILED";
         applyDetectorSettings();
         armUpcomingReset();
-        flagDailyShowSummarySaved=false;
+        // A new day's settings may arrive before yesterday's counts roll over.
+        invalidateShowSummaryForDate(today);
     } else if (settingsHealth.startsWith("REJECTED_")) {
         // HA retransmitted the active configuration. Preserve any storage fault.
         settingsHealth=healthBeforeRejection;
@@ -285,15 +286,19 @@ void serviceShowSchedule() {
     if (settings.endDate/10000!=recordingYear()) initializeOperatingSettings();
     if (!countsReady() || !recordingShowSeasonActive()) return;
     DateTime now=rtc.now();int minute=now.hour()*60+now.minute();
-    if (settingsToday()>settings.endDate || settingsToday()==settings.downDate) return;
+    const int today=now.year()*10000+now.month()*100+now.day();
+    if (today>settings.endDate || today==settings.downDate) return;
     // A boot after the deadline never arms a retroactive reset. An uptime
     // stall may cross the minute: drain old events, then catch up this armed reset.
     detectCar();
     serviceEventReset();
     static unsigned long lastSummaryAttempt=0;
-    if (minute>=effectiveShowEnd() && !flagDailyShowSummarySaved && millis()-lastSummaryAttempt>=10000UL) {
+    // A detector drain can cross midnight. Only export the day we scheduled.
+    const uint32_t scheduledDate=static_cast<uint32_t>(today);
+    if (minute>=traffic::officialEnd(settings,today) && completedShowSummaryDate!=scheduledDate &&
+        millis()-lastSummaryAttempt>=10000UL && officialCountDate()==scheduledDate) {
         lastSummaryAttempt=millis();
-        flagDailyShowSummarySaved=writeOfficialSummaries();
+        writeOfficialSummaries();
     }
 }
 

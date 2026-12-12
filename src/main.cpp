@@ -3,11 +3,14 @@
  *
  * Before compiling a changed firmware:
  *   1. Add every change below, newest entry first.
- *   2. Manually update FWVersion immediately below this comment.
+ *   2. Update FWVersion below using YYYY.MM.DD.revision in park time.
+ *      Start at 1 each day. Keep the description in this changelog.
  * This is the only version value: MQTT, ElegantOTA and diagnostics use it.
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 2026.12.12.1 — Preserve the previous day's verified summaries when new settings arrive
+ *                before count rollover. Keep journal holds for incomplete or failed writes.
  * 26.12.07.1-review — Apply midnight settings after RTC rollover and identify the file manager tab.
  * 26.12.06.2-review — Verify a closed show against passage files after a reboot.
  * 26.12.06.1-review — Publish paired MQTT diagnostics in a shared order and show the SD hold reason.
@@ -185,7 +188,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "26.12.07.1-review";
+const char FWVersion[] = "2026.12.12.1";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"

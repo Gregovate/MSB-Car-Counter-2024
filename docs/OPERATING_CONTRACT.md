@@ -229,3 +229,13 @@ Run the host suites with `python -m unittest discover -s tests` from each checko
 Home Assistant publishes dated operating settings every five minutes, including midnight park time. On December 7 the Car Counter recorded the December 7 packet at 23:59:59 on December 6. Both devices allow an otherwise valid transaction for the next calendar day to wait in RAM during the last five seconds of their RTC day. They keep the current settings active and recheck the date one second after the expected rollover through the normal scheduler. Duplicate deliveries do not extend the wait. The usual validation, persistence and recording-year rules still apply. If the RTC fails to advance, the counter publishes a rejection.
 
 Use `System/settingsHealth` for current status, `System/settingsLastRejection` for the last rejected packet and its RTC timestamp, and `State/operatingSettings` for the accepted settings. A historical notification can remain visible after health returns to OK. Both counters publish rejection details when a rejection occurs.
+
+## Verify the day that closed (2026.12.12.1)
+
+Both counters track the recording date for which they verified both show CSVs and committed the closing checkpoint. The date starts at zero on boot. Same-day setting or calendar changes still require a new export. A message for the next day can arrive before the count service advances the date, including a retained message or one queued at 23:59:59. It leaves the completed day intact.
+
+At rollover, the count service checks the completed date against the day being closed. The hourly export must still be healthy and idle on a day with official traffic. Existing count, pending passage, SD checkpoint, passage log and journal checks remain in effect. Daily resets, show windows, extensions, season totals and the midnight to 6 a.m. maintenance window are unchanged. No delay in Home Assistant is required.
+
+A restart restores counts from durable records. It cannot create a clean receipt for an unverified interval. An existing recovery hold stays in force. Follow the [recovery procedure](NightlyJournal.md) separately. A matching season total alone cannot confirm an SD write.
+
+Run `python tests/test_summary_rollover.py` in each checkout. The host test connects the device MQTT callback, scheduler, count service and journal verification using simulated storage. It covers both arrival orders, calendar updates, retries, replay, restarts and failed writes. The December 11 Gate example uses 896 official exits in five buckets (197, 260, 277, 156 and 6) and 9,384 season exits. The ordering defect reproduced on the previous source. The actual order at Gate on December 12 is unknown.
