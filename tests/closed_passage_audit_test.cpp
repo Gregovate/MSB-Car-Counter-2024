@@ -75,6 +75,7 @@ int main(int argc,char** argv) {
         sd.files[log]="header\r\n";
         for (unsigned n=1;n<=2;++n) {
             e.kind=1;e.localEpoch=1796428800U+17*3600+n;e.passageMs=200;e.followMs=100;e.betweenMs=n;
+            e.beforeShow=close.show;e.beforeDaily=close.daily;
             ++close.official[17];++close.hourly[17];++close.daily;++close.show;flash.add(close,e);
             sd.files[log]+="2026-12-05 17:00:0"+std::to_string(n)+", 200, "+std::to_string(n)+
                 (gate?", unknown":"")+", 100, "+std::to_string(n)+"\r\n";
@@ -90,6 +91,48 @@ int main(int argc,char** argv) {
     ClosedPassageRange job={{10,0},{flash.records.back().sequence,0},10,flash.records.back().sequence,20261206,1,2026,root};
     auto verify=[&]{return auditClosedPassages(flash,sd,job);};
     assert(verify());
+    std::string hourly=folder+(gate?"GateHourlyData.csv":"HourlyData.csv");
+    if (argc==2) {
+        // DAY_CLOSE_UNCONFIRMED has no clean receipt. The passage CSV,
+        // both summaries, all official hours, reset and close must agree.
+        std::string header="Date",values="2026-12-05";
+        for (unsigned h=0;h<24;++h) {
+            header+=std::string(",Hr ")+(h<10?"0":"")+std::to_string(h);
+            values+=","+std::to_string(close.official[h]);
+        }
+        const std::string good=header+"\r\n"+values+"\n";
+        DayCloseProof proof{};
+        auto prove=[&]{return auditClosedPassages(flash,sd,job,&proof);};
+        assert(!prove());
+        sd.files[hourly]=good;assert(prove());
+        const auto& text=sd.files[log];
+        assert(proof.end==text.size() && proof.length==text.size()-text.find('\n',text.find('\n')+1)-1 &&
+               journalHash(text.data()+proof.end-proof.length,proof.length)==proof.hash);
+        sd.files[hourly]=good+values+"\n";assert(!prove());
+        sd.files[hourly]=good.substr(0,good.size()-1);assert(!prove());
+        sd.files[hourly]=good;sd.files[hourly][good.size()-2]='1';assert(!prove());
+        sd.files[hourly]=good;
+        auto reject=[&](unsigned i,auto mutate){
+            auto& r=flash.records.at(i);
+            const auto saved=r; mutate(r);
+            r.counts.checksum=countChecksum(r.counts);
+            r.checksum=journalHash(&r,offsetof(JournalRecord,checksum));
+            assert(validJournalRecord(r) && !prove());
+            r=saved;
+        };
+        reject(0,[](JournalRecord& r){r.counts.showResetDate=0;});
+        reject(1,[](JournalRecord& r){++r.event.beforeShow;});
+        reject(1,[](JournalRecord& r){++r.event.beforeDaily;});
+        reject(1,[](JournalRecord& r){r.event.flags=1;});
+        reject(2,[](JournalRecord& r){r.reserved=1;});
+        reject(2,[](JournalRecord& r){r.event.kind=6;});
+        reject(3,[](JournalRecord& r){r.event.flags=2;});
+        reject(3,[](JournalRecord& r){r.event.kind=3;});
+        reject(4,[](JournalRecord& r){++r.counts.show;});
+        reject(4,[](JournalRecord& r){r.counts.official[17]=1;});
+        reject(4,[](JournalRecord& r){r.counts.showResetDate=r.counts.date;});
+        assert(prove());
+    }
     // The card holding that history must also contain this session marker,
     // the original tail and the current snapshot in either alternating slot.
     auto marker=flash.records.front();marker.event.kind=7;marker.sequence=1;
@@ -106,6 +149,14 @@ int main(int argc,char** argv) {
     worker.start(job,witnesses);assert(!worker.busy() && !worker.result());
     allowAuditTask=true;worker.start(job,witnesses);assert(worker.busy());
     runAuditTask();assert(!worker.busy() && worker.result());
+    if (argc==2) {
+        DayCloseProof proof{};
+        worker.start(job,witnesses,true);runAuditTask();
+        assert(worker.result(&proof) && proof.end==end && proof.length);
+        auto good=sd.files[hourly];sd.files.erase(hourly);
+        worker.start(job,witnesses,true);runAuditTask();assert(!worker.result(&proof));
+        sd.files[hourly]=good;
+    }
 #endif
     ++witnesses.tailHash;assert(!auditCardWitnesses(sd,job,witnesses));--witnesses.tailHash;
     sd.files[markerPath][30]^=1;assert(!auditCardWitnesses(sd,job,witnesses));sd.files[markerPath][30]^=1;

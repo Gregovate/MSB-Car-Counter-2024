@@ -68,7 +68,9 @@ struct File {
     size_t size() const {return valid ? disk[path].size() : 0;}
     size_t write(const uint8_t* p,size_t n) {
         size_t written=path==failWrite ? n/2 : n;
-        disk[path].append(reinterpret_cast<const char*>(p),written);nativeMutation();return written;
+        disk[path].append(reinterpret_cast<const char*>(p),written);
+        // A passage append reports the byte offset immediately after this row.
+        pos=disk[path].size();nativeMutation();return written;
     }
     size_t read(uint8_t* p,size_t n) {
         if(path==failRead)return 0;

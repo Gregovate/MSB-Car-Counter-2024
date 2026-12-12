@@ -125,7 +125,20 @@ int main(int argc,char** argv) {
     if(mode=="stale-proof") completedShowSummaryDate=20261210;
     if(mode=="incomplete-counts") officialCountsComplete=false;
     if(mode=="pending") recordPendingVehicle();
-    if(mode=="existing-hold") noteStorageIncident("DAY_CLOSE_UNCONFIRMED");
+    if(mode=="existing-hold") {
+        noteStorageIncident("DAY_CLOSE_UNCONFIRMED");
+        // Consecutive appends must advance the CSV tail even across file opens.
+        // A real length mismatch must supersede an old, auditable uncertainty.
+        const String path=folder+(gate?"ExitLog.csv":"EnterLog.csv");
+        auto append=[&]{
+            auto log=recordingOpen(path,FILE_APPEND);
+            assert(log && log.print("row\r\n")==5);
+            observePassageAppend(20261211,log.position(),"row\r\n",5);
+            log.close();
+        };
+        append();append();
+        assert(lastPassage.end==10 && !strcmp(clean.reason,"DAY_CLOSE_UNCONFIRMED"));
+    }
     if(mode=="hourly-busy") hourlyBusy=true;
     if(mode=="failed-hourly") reportHourlyExportStatus("WRITE_VERIFY_FAILED");
     if(mode=="early") {
@@ -192,5 +205,10 @@ int main(int argc,char** argv) {
         const char* reason=(mode=="failed-first" || mode=="failed-summary") ? "SUMMARY_WRITE_FAILED":
             mode=="failed-hourly" ? "HOURLY_EXPORT_FAILED":"DAY_CLOSE_UNCONFIRMED";
         assert(!strcmp(clean.reason,reason));
+        if(mode=="existing-hold") {
+            observePassageAppend(20261212,15,"row\r\n",5);
+            observePassageAppend(20261212,25,"row\r\n",5); // Simulated gap in the file.
+            assert(clean.incident!=priorIncident && !strcmp(clean.reason,"PASSAGE_LOG_LENGTH_CHANGED"));
+        }
     }
 }

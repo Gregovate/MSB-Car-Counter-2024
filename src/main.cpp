@@ -9,6 +9,8 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 2026.12.12.2 — Automatically clear a missed close after the log, hourly counts,
+ *                reports and checkpoints match flash. Keep write failures on hold.
  * 2026.12.12.1 — Preserve the previous day's verified summaries when new settings arrive
  *                before count rollover. Keep journal holds for incomplete or failed writes.
  * 26.12.07.1-review — Apply midnight settings after RTC rollover and identify the file manager tab.
@@ -188,7 +190,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "2026.12.12.1";
+const char FWVersion[] = "2026.12.12.2";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"

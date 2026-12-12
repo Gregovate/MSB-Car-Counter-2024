@@ -1,5 +1,15 @@
 # Production journal maintenance
 
+## Automatic cleanup and daily backups (2026.12.12.2)
+
+After a clean night the counter automatically frees the old flash records between midnight and 6 a.m. park time. It keeps one current restart checkpoint. A quiet counter normally reports 3,249 free records. Cars passing later use more slots. No operator acknowledgement is needed for a verified night.
+
+If the only warning is `DAY_CLOSE_UNCONFIRMED`, the counter can now recheck the closed day before opening, including after a firmware update. It compares the complete retained flash history for one show with the production card marker, passage rows, all 24 official hours, both summary files, the dated closing record and the current count checkpoint. The show must have a recorded opening reset and a clean closing checkpoint after its final official passage. Off-hours vehicles can advance live counts without changing the season total.
+
+On success, `System/sd/health` returns to `OK`. During the day, `System/journalArchive` returns to `IDLE` and the number of free records can stay unchanged until the next overnight cleanup. The check never resets counts or removes SD files. If evidence is missing, spans multiple shows, conflicts or shows a write failure, keep the journal and follow the recovery instructions below. A new write fault takes priority over an unconfirmed close, even during a check.
+
+Home Assistant's [current-season backup](https://github.com/Gregovate/MSB-Show-Controls/blob/main/docs/counter-sd-backup.md) runs independently of flash cleanup. When installed, **Traffic - Back up both counter SD cards** saves one ZIP for each counter at 12:45 a.m., retries at 2:45 and 5:15 and checks both copies at 6:05. Look under `/config/msb-traffic-backups/season-files/` for the CarCounter and GateCounter folders. Each ZIP carries the date of the show that closed. A manual ZIP does not establish that the nightly job ran. Keep a separate copy of the HA backups off the host.
+
 ## Pre-reboot passage verification in 26.12.06.2-review
 
 A restart partway through a show can leave the clean-close receipt covering only the passages recorded after the restart. For that case both counters now check the earlier passages against the normal season CSV. A background reader compares the timestamp, daily passage number, passage duration, A-to-B time and time since the previous vehicle for every retained official crossing in the closed show. It checks all 24 official hour counts, the dated closing checkpoint and both summary reports. The Gate occupancy column can contain a number or `unknown` when entrance reporting was unavailable.

@@ -236,6 +236,14 @@ Both counters track the recording date for which they verified both show CSVs an
 
 At rollover, the count service checks the completed date against the day being closed. The hourly export must still be healthy and idle on a day with official traffic. Existing count, pending passage, SD checkpoint, passage log and journal checks remain in effect. Daily resets, show windows, extensions, season totals and the midnight to 6 a.m. maintenance window are unchanged. No delay in Home Assistant is required.
 
-A restart restores counts from durable records. It cannot create a clean receipt for an unverified interval. An existing recovery hold stays in force. Follow the [recovery procedure](NightlyJournal.md) separately. A matching season total alone cannot confirm an SD write.
+A restart restores counts from durable records. It cannot create a clean receipt for an unverified interval. Version 2026.12.12.1 left existing holds in force. See the [automatic verification and recovery procedure](NightlyJournal.md) for later builds. A matching season total alone cannot confirm an SD write.
 
 Run `python tests/test_summary_rollover.py` in each checkout. The host test connects the device MQTT callback, scheduler, count service and journal verification using simulated storage. It covers both arrival orders, calendar updates, retries, replay, restarts and failed writes. The December 11 Gate example uses 896 official exits in five buckets (197, 260, 277, 156 and 6) and 9,384 season exits. The ordering defect reproduced on the previous source. The actual order at Gate on December 12 is unknown.
+
+## Automatic cleanup after verification (2026.12.12.2)
+
+Both counters release a clean night's journal automatically during overnight maintenance. Keep one current restart checkpoint, all season files and the daily backups. The operator has nothing to acknowledge after a verified clean night.
+
+If the counter missed the original close confirmation, it may reconstruct that confirmation from complete matching evidence for one closed show. Verify the entire retained interval, production card, passage rows, all official hourly CSV values, both reports, reset, closing snapshot, rollover and current count checkpoint. A known write failure or conflicting evidence still requires recovery. A pre-opening check may resolve the warning. The existing midnight to 6 a.m. window still controls bank release.
+
+Home Assistant independently backs up both counters when the [nightly backup package](https://github.com/Gregovate/MSB-Show-Controls/blob/main/docs/counter-sd-backup.md) is installed. It verifies the dated ZIPs on the HA host. The counters use their local production records to verify a close even during a network outage.

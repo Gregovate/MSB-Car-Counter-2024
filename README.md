@@ -1,6 +1,6 @@
 # MSB Car Counter 2024 Documentation
 
-Firmware **2026.12.12.1** preserves the previous day's verified summaries when new settings arrive before counts roll over. See the [rollover checks](docs/OPERATING_CONTRACT.md#verify-the-day-that-closed-202612121).
+Firmware **2026.12.12.2** automatically clears an unconfirmed close when the saved files match flash. The counter frees verified journal space overnight and keeps a restart checkpoint. See [automatic cleanup and daily backups](docs/NightlyJournal.md) and the [rollover checks](docs/OPERATING_CONTRACT.md#verify-the-day-that-closed-202612121).
 
 Use `YYYY.MM.DD.revision` for `FWVersion` in [src/main.cpp](src/main.cpp). Start at 1 on each local release date and increment for each distinct build released that day. Reflashing the same binary keeps its version. Describe changes in the changelog at the top of that file.
 

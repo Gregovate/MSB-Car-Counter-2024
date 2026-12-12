@@ -106,9 +106,10 @@ void noteStorageIncident(const char* reason) {
     if (!sdMonitorArmed || !productionActive()) return;
     loadSDGuard();
     const uint32_t through=journal.sequence();
-    // A reboot ambiguity must never mask a subsequent actual storage fault.
-    const bool definiteFault=!strcmp(clean.reason,"PREBOOT_PASSAGE_UNCONFIRMED") &&
-        strcmp(reason,"PREBOOT_PASSAGE_UNCONFIRMED");
+    // Neither auditable uncertainty may mask a subsequent actual storage fault.
+    // A different incident also invalidates an in-flight read-only audit.
+    const bool definiteFault=(!strcmp(clean.reason,"PREBOOT_PASSAGE_UNCONFIRMED") ||
+        !strcmp(clean.reason,"DAY_CLOSE_UNCONFIRMED")) && strcmp(reason,clean.reason);
     if (!clean.incident || readyToReview || definiteFault) {
         recoveryCursor=0; // Reverify suspect data independently of any clean cursor.
         const uint32_t previous=clean.incident;
@@ -278,23 +279,30 @@ bool verifyMixedPatrolBank(uint32_t date) {
     return true;
 }
 
-// A clean-close receipt certifies the outputs observed after the reboot. Extend
-// it backwards only if the normal passage CSV, both reports and the closed
-// checkpoint independently match the retained flash history on this card.
+// A clean receipt can cover only the interval after a reboot. Extend it
+// backwards after verifying the missing history. If the close itself was
+// unconfirmed, rebuild the receipt only from the complete, stricter audit.
 bool servicePrebootPassageAudit() {
     static bool running=false;
     static uint32_t startedSnapshot=0, lastAttemptMs=0;
     static uint32_t attemptedFirst=0, attemptedThrough=0, attemptedIncident=0, attemptedSeal=0;
     const uint32_t first=journal.oldestRetainedSequence();
-    const uint32_t through=clean.affectedThrough>clean.through ? clean.affectedThrough : clean.through;
+    const bool dayClose=clean.incident && !strcmp(clean.reason,"DAY_CLOSE_UNCONFIRMED");
+    // A missed close has no trusted suffix. Audit the entire retained interval
+    // through today's live checkpoint, including any off-hours patrol records.
+    const uint32_t through=dayClose ? journal.sequence() :
+        (clean.affectedThrough>clean.through ? clean.affectedThrough : clean.through);
     const bool prebootOnly=clean.incident && !strcmp(clean.reason,"PREBOOT_PASSAGE_UNCONFIRMED");
     const bool eligible=opened && sdAvailable && countsReady() && guardLoaded && !guardBroken &&
         !closingThrough && !journal.retiring() && !journal.pendingCount() && first>=session.floor &&
-        clean.first>first && clean.through && (!clean.incident || prebootOnly);
+        (dayClose ? (first && clean.affectedThrough>=first && clean.affectedThrough<=through &&
+                     journal.health()==traffic::JournalHealth::Ready) :
+                    (clean.first>first && clean.through && (!clean.incident || prebootOnly)));
     if (running) {
         if (passageAudit.busy()) return true;
         running=false;
-        const bool passed=passageAudit.result();
+        traffic::DayCloseProof tail{};
+        const bool passed=passageAudit.result(&tail);
         // A passage during the check can advance the live checkpoint. Retry
         // using the new state before accepting this result.
         if (!journal.snapshot() || journal.snapshot()->sequence!=startedSnapshot) {
@@ -302,23 +310,42 @@ bool servicePrebootPassageAudit() {
         }
         if (!passed || !eligible || first!=attemptedFirst || through!=attemptedThrough ||
             clean.incident!=attemptedIncident || clean.first!=attemptedSeal) return false;
-        if (trackedFrom==clean.first || bootThrough<=through) trackedFrom=first;
+        if (dayClose) {
+            // Recheck the active card after the asynchronous scan. A changed
+            // checkpoint, a swapped card or a new fault cannot clear the hold.
+            if (!rtcReady || rtc.lostPower() || officialShowNow() || !tail.length ||
+                !productionCardMatches() || !verifyCurrentSDCheckpoint() ||
+                !cardHasPassageTail(tail.end,tail.length,tail.hash)) return false;
+            const auto now=rtc.now();
+            if (!now.isValid() || now.hour()*60+now.minute()>=showStartMin ||
+                now.year()*10000UL+now.month()*100UL+now.day()!=journal.snapshot()->date) return false;
+        }
+        const auto previous=clean;
+        if (dayClose) {
+            clean.tailEnd=tail.end;clean.tailLength=tail.length;clean.tailHash=tail.hash;
+        }
         clean.first=first;clean.through=through;
         clean.incident=clean.affectedThrough=0;clean.reason[0]=0;
-        recoveryCursor=readyToReview=0;guardDirty=false;
         if (saveSDGuard()) {
+            if (trackedFrom==previous.first || bootThrough<=through) trackedFrom=first;
+            recoveryCursor=readyToReview=0;guardDirty=false;
+            checkedBankGeneration[0]=checkedBankGeneration[1]=0;
             archiveHealth="IDLE";
             publishMQTT((String(topic_base_path)+"/System/sd/health").c_str(),"OK",true);
             publishTrafficJournalHealth();
+        } else {
+            clean=previous; // A failed receipt write must not report a successful clearance.
+            archiveHealth="SD_RECOVERY_STATE_UNAVAILABLE";
         }
         return true;
     }
-    if (!eligible || (!prebootOnly && currentTimeMinute>=360) ||
+    if (!eligible || (!prebootOnly && !dayClose && currentTimeMinute>=360) ||
         (attemptedFirst==first && attemptedThrough==through && attemptedIncident==clean.incident &&
          attemptedSeal==clean.first && millis()-lastAttemptMs<3600000UL)) return false;
     // A previously reported hold may be checked after a morning firmware update.
     // This exception only reads evidence. Reclamation still runs overnight.
     if (currentTimeMinute>=360 && currentTimeMinute>=unsigned(showStartMin)) return false;
+    if (dayClose && hourlyCsvBusy()) return false;
     if (archiveWorker.busy()) return true;
     attemptedFirst=first;attemptedThrough=through;attemptedIncident=clean.incident;attemptedSeal=clean.first;
     lastAttemptMs=millis();
@@ -327,14 +354,14 @@ bool servicePrebootPassageAudit() {
     if (!now.isValid() || now.year()!=recordingYear() || officialShowNow() ||
         !journal.snapshot()) return false;
     const uint32_t today=now.year()*10000UL+now.month()*100UL+now.day();
-    if (journal.snapshot()->date!=today) return false;
+    if (journal.snapshot()->date!=today || (dayClose && now.hour()*60+now.minute()>=showStartMin)) return false;
     traffic::ClosedPassageRange job={{journal.bankFirstSequence(0),journal.bankFirstSequence(1)},
         {journal.bankLastSequence(0),journal.bankLastSequence(1)}, first, through, today,
         session.floor,static_cast<unsigned>(recordingYear()),root()};
     const traffic::ClosedPassageCard witnesses={session.date,clean.tailEnd,clean.tailLength,clean.tailHash,*journal.snapshot()};
     startedSnapshot=witnesses.current.sequence;
     archiveHealth="CHECKING_PREBOOT_HISTORY";
-    passageAudit.start(job,witnesses);running=true;
+    passageAudit.start(job,witnesses,dayClose);running=true;
     return true;
 }
 

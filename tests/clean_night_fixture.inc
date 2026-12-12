@@ -16,7 +16,8 @@ bool productionActive(){return true;} bool countsReady(){return baseline;}bool p
 bool trafficJournalDurable(){return true;} bool persistCountState(){return persistOK;} bool verifyCurrentSDCheckpoint(){return persistOK;}
 const char* root(){return "GC";} const char* storeHealth(){return "OK";}
 struct Clock {bool isValid() const{return true;}int year() const{return 2026;}
-int month() const{return 12;}int day() const{return 4;}unsigned hour() const{return minute/60;}
+int month() const{return 12;}int day() const{return 4;}unsigned hour() const{return ::minute/60;}
+unsigned minute() const{return ::minute%60;}
 unsigned long unixtime() const{return 42;}};
 struct {Clock now(){return {};} bool lostPower(){return false;}} rtc;
 int recordingYear(){return 2026;}
@@ -47,13 +48,19 @@ struct Preferences {
 };
 const unsigned showStartMin=1020;
 bool officialShowNow(){return false;}
+bool hourlyBusy=false;
+bool hourlyCsvBusy(){return hourlyBusy;}
 void publishTrafficJournalHealth(){}
 struct {
     unsigned starts=0;
     bool pass=false, held=false;
     bool busy(){return held;}
-    void start(const ClosedPassageRange&,const ClosedPassageCard&){++starts;}
-    bool result(){return pass && tailOk;}
+    bool strict=false;
+    void start(const ClosedPassageRange&,const ClosedPassageCard&,bool check){++starts;strict=check;}
+    bool result(DayCloseProof* proof){
+        if (strict) *proof={unsigned(csv.size()),10,journalHash("last row\r\n",10)};
+        return pass && tailOk;
+    }
 } passageAudit;
 struct Worker:Archive {
  unsigned checks=0,copies=0;bool refuse=false;
@@ -105,6 +112,59 @@ int main(int argc,char** argv){
     add(total+1,20261204,3);
     csv=std::string(800000,'X')+"last row\r\n";
     observePassageAppend(20261203,csv.size(),"last row\r\n",10);
+    if (mode.find("close-")==0) {
+        // No saved clean receipt. Exercise the persisted incident after an OTA
+        // restart, a morning check and the actual overnight bank release.
+        sealCleanJournalDay(20261203,false);drive(1);
+        assert(clean.incident && !clean.through && !strcmp(clean.reason,"DAY_CLOSE_UNCONFIRMED"));
+        reopen();
+        if (mode!="close-night") currentTimeMinute=minute=645;
+        const auto original=flash.bytes;
+        passageAudit.pass=mode!="close-damaged";
+        if (mode=="close-open") {
+            currentTimeMinute=minute=1020;drive(8);
+            assert(!passageAudit.starts && clean.incident && original==flash.bytes);return 0;
+        }
+        if (mode=="close-busy") {
+            hourlyBusy=true;drive(20);assert(!passageAudit.starts && clean.incident);hourlyBusy=false;
+        }
+        drive(1);assert(passageAudit.starts==1 && passageAudit.strict && clean.incident);
+        if (mode=="close-race") noteStorageIncident("PASSAGE_APPEND_FAILED");
+        if (mode=="close-swap") csv.back()='X';
+        if (mode=="close-checkpoint") persistOK=false;
+        if (mode=="close-nvs") nvsOK=false;
+        if (mode=="close-start") currentTimeMinute=minute=1020;
+        if (mode=="close-patrol") add(total+2,20261204,3);
+        drive(1);
+        if (mode=="close-patrol") {
+            assert(clean.incident && !flash.eraseBytes);
+            drive(2);assert(passageAudit.starts==2 && !clean.incident && clean.through==total+2);return 0;
+        }
+        assert(original==flash.bytes);
+        if (mode=="close-race") {
+            reopen();drive(10);assert(passageAudit.starts==1 && clean.incident &&
+                !strcmp(clean.reason,"PASSAGE_APPEND_FAILED"));return 0;
+        }
+        if (mode=="close-nvs" || mode=="close-damaged" || mode=="close-swap" ||
+            mode=="close-checkpoint" || mode=="close-start") {
+            assert(clean.incident && !clean.through && !flash.eraseBytes);return 0;
+        }
+        assert(!clean.incident && clean.valid() && clean.first==1 && clean.through==total+1 &&
+               clean.tailLength==10 && trackedFrom==1 && !readyToReview);
+        reopen();assert(clean.valid() && !clean.incident && clean.first==1);
+        if (mode=="close-next") {
+            // Today's traffic extends the receipt. No second false warning
+            // when the two consecutive shows share the same flash bank.
+            for (unsigned n=1;n<=100;++n) add(total+1+n,20261204);
+            drive(10);assert(!flash.eraseBytes);
+            add(total+102,20261205,3);
+            sealCleanJournalDay(20261204,true);
+        }
+        currentTimeMinute=minute=1;
+        drive(9000);assert(!clean.incident && journal.availableSlots()==3249 &&
+            !archiveWorker.copies && journal.snapshot()->date==(mode=="close-next"?20261205U:20261204U));
+        return 0;
+    }
     sealCleanJournalDay(20261203, mode!="missed-close");
     assert(!opens); // The rollover hook only captured RAM.
     tailOk=mode!="bad-tail";

@@ -50,9 +50,12 @@ template<class FS> bool auditCardWitnesses(FS& fs,const ClosedPassageRange& rang
 template<class File> class AuditLines {
     File& file;
     size_t remaining, index=0, used=0;
+    uint64_t consumed=0;
     uint8_t buffer[512];
 public:
     explicit AuditLines(File& f) : file(f), remaining(f.size()) {}
+    bool crlf=false;
+    uint64_t position() const {return consumed;}
     // An unterminated, oversized or unreadable row cannot establish a match.
     int next(char* row, size_t capacity) {
         size_t n=0;
@@ -65,8 +68,10 @@ public:
                 remaining-=used;index=0;
             }
             const char c=static_cast<char>(buffer[index++]);
+            ++consumed;
             if (c=='\n') {
-                if (n && row[n-1]=='\r') --n;
+                crlf=n && row[n-1]=='\r';
+                if (crlf) --n;
                 row[n]=0;return 1;
             }
             if (!c || n+1>=capacity) return -1;
@@ -140,7 +145,45 @@ template<class FS> bool auditReport(FS& fs,const char* path,const CountRecord& c
     return result==0 && found;
 }
 
-template<class Flash, class FS> bool auditClosedPassages(Flash& flash, FS& fs, const ClosedPassageRange& range) {
+// A missing close receipt needs independent proof of the hourly export too.
+// Compare all 24 official bins. Live hourly counts also include patrol vehicles.
+template<class FS> bool auditHourly(FS& fs,const char* path,const CountRecord& counts,const char* date) {
+    auto file=fs.open(path,"r");
+    if (!file) return false;
+    AuditLines<decltype(file)> lines(file);
+    char row[288];
+    if (lines.next(row,sizeof(row))!=1 || strncmp(row,"Date",4)) return false;
+    const char* p=row+4;
+    for (unsigned i=0;i<24;++i) {
+        char label[8];
+        snprintf(label,sizeof(label),",Hr %02u",i);
+        if (strncmp(p,label,6)) return false;
+        p+=6;
+    }
+    if (*p) return false;
+    int result;
+    bool found=false;
+    while ((result=lines.next(row,sizeof(row)))==1) {
+        if (strncmp(row,date,10)) continue;
+        if (found) return false;
+        found=true;p=row+10;
+        for (auto value:counts.official) {
+            char field[16];
+            const int n=snprintf(field,sizeof(field),",%lu",(unsigned long)value);
+            if (strncmp(p,field,n)) return false;
+            p+=n;
+        }
+        if (*p) return false;
+    }
+    return result==0 && found;
+}
+
+// A preboot gap can rely on a later clean receipt. When the receipt itself
+// is missing, require a full close and return a new byte-exact CSV witness.
+struct DayCloseProof {uint32_t end,length,hash;};
+
+template<class Flash, class FS> bool auditClosedPassages(Flash& flash, FS& fs, const ClosedPassageRange& range,
+                                                        DayCloseProof* proof=nullptr) {
     const bool gate=!strcmp(range.root,"GC");
     if ((!gate && strcmp(range.root,"CC")) || !range.first || range.first<range.floor ||
         range.first>range.through || !countDateValid(range.today)) return false;
@@ -151,7 +194,9 @@ template<class Flash, class FS> bool auditClosedPassages(Flash& flash, FS& fs, c
     AuditLines<decltype(file)> lines(file);
     CountRecord close{};
     uint32_t next=range.first, ordinal=0, day=0, hours[24]{};
-    bool rolled=false;
+    bool rolled=false, reset=false, sealed=false;
+    uint32_t season=0;
+    DayCloseProof tail{};
     char row[192], dateText[12]{};
     const unsigned older=range.bankFirst[1] && (!range.bankFirst[0] || range.bankFirst[1]<range.bankFirst[0]) ? 1:0;
     for (unsigned i=0;i<2 && next<=range.through;++i) {
@@ -167,17 +212,33 @@ template<class Flash, class FS> bool auditClosedPassages(Flash& flash, FS& fs, c
                 !r.counts.officialComplete || r.counts.date/10000!=range.year) return false;
             if (!day) {
                 day=r.counts.date;
+                season=r.counts.show;
+                if (proof && r.event.kind!=3) return false; // Need a baseline before any official passage.
                 if (day>=range.today) return false;
                 snprintf(dateText,sizeof(dateText),"%04u-%02u-%02u",range.year%10000,
                          unsigned(day/100%100),unsigned(day%100));
             }
+            if (proof && r.event.flags) return false; // Beam drops or a clock gap.
             if (r.counts.date!=day) {
                 // Only zero-official new-day checkpoints may follow the closed show.
                 if (r.counts.date<=day || r.counts.date!=range.today || r.event.kind!=3) return false;
                 for (auto count:r.counts.official) if (count) return false;
+                if (proof && (r.counts.show!=season || r.counts.showResetDate)) return false;
                 rolled=true;continue;
             }
             if (rolled || (r.event.kind==8 && r.event.flags)) return false;
+            if (proof) {
+                // A live-only checkpoint may change daily counts. Only a logged
+                // passage can advance the season, and it needs a later close.
+                if (r.event.kind==3 && r.counts.showResetDate==day && !r.counts.daily && !ordinal) reset=true;
+                if (r.event.kind==1) {
+                    if (!reset || r.event.beforeShow!=season || r.event.beforeDaily!=close.daily ||
+                        r.counts.daily!=close.daily+1) return false;
+                    ++season;sealed=false;
+                }
+                if (r.event.kind==8) sealed=true;
+                if (r.counts.show!=season || (reset && r.counts.showResetDate!=day)) return false;
+            }
             close=r.counts;
             if (r.event.kind==1) {
                 struct tm wall{};
@@ -187,6 +248,13 @@ template<class Flash, class FS> bool auditClosedPassages(Flash& flash, FS& fs, c
                 int result;
                 do {result=lines.next(row,sizeof(row));} while (result==1 && ordinal==1 && strncmp(row,dateText,10));
                 if (result!=1 || !passageRowMatches(r,row,gate,ordinal)) return false;
+                if (proof) {
+                    size_t length=strlen(row);
+                    if (length+2>128 || lines.position()>UINT32_MAX) return false;
+                    if (lines.crlf) row[length++]='\r';
+                    row[length++]='\n';
+                    tail={uint32_t(lines.position()),uint32_t(length),journalHash(row,length)};
+                }
             }
             if (memcmp(hours,r.counts.official,sizeof(hours))) return false;
         }
@@ -209,6 +277,12 @@ template<class Flash, class FS> bool auditClosedPassages(Flash& flash, FS& fs, c
     for (bool buckets:{false,true}) {
         snprintf(path,sizeof(path),"/%s/%u/ShowSummary%s.csv",range.root,range.year,buckets?"Buckets":"");
         if (!auditReport(fs,path,saved,dateText,buckets)) return false;
+    }
+    if (proof) {
+        if (!sealed || !tail.length) return false;
+        snprintf(path,sizeof(path),"/%s/%u/%sHourlyData.csv",range.root,range.year,gate?"Gate":"");
+        if (!auditHourly(fs,path,saved,dateText)) return false;
+        *proof=tail;
     }
     return true;
 }
