@@ -1,9 +1,8 @@
 from pathlib import Path
 import subprocess,tempfile,unittest
 ROOT=Path(__file__).resolve().parents[1]
-class BeamCaptureRuntime(unittest.TestCase):
- def test_actual_isr_queue_and_overflow(self):
-  header=r'''#pragma once
+
+HOST_STUBS = r'''#pragma once
 #include <cassert>
 #include <cstdint>
 #include <cstring>
@@ -48,6 +47,9 @@ unsigned resets=0;
 void resetBeamDetectorAfterLoss(){++resets;}
 #include "traffic/BeamCapture.h"
 '''
+
+class BeamCaptureRuntime(unittest.TestCase):
+ def test_actual_isr_queue_and_overflow(self):
   harness=r'''
 // Consumer oracle: count injected B-clear transitions after both were high.
 // Real per-device qualification/rearm is covered by the detector integration tests.
@@ -74,7 +76,7 @@ int main(){
   with tempfile.TemporaryDirectory() as tmp:
    p=Path(tmp)
    for d in ['traffic','driver','soc']:(p/d).mkdir()
-   (p/'traffic/Firmware.h').write_text(header)
+   (p/'traffic/Firmware.h').write_text(HOST_STUBS)
    for f in ['driver/gpio.h','soc/gpio_struct.h','esp_intr_alloc.h','esp_timer.h']:(p/f).write_text('')
    (p/'test.cpp').write_text('#include "'+str(ROOT/'src/services/BeamCapture.cpp')+'"\n'+harness)
    subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I'+str(p),'-I'+str(ROOT/'include'),str(p/'test.cpp'),'-o',str(p/'test')],check=True)

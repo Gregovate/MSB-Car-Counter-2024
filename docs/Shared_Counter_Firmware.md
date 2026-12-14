@@ -44,6 +44,12 @@ Run the peer command below and [the shared trace test](../tests/test_counter_par
 
 Car maps A/B to GPIO 33/32. Gate maps A/B to GPIO 32/33. Both read the pair directly when caught up and use interrupts to record edges between reads. Gate keeps its operating INPUT mode and configures the pins before enabling interrupts. Captured levels are reported before debounce. Car keeps `Sensors/beam1State` and `Sensors/beam2State`. Gate keeps `Sensors/beamAState` and `Sensors/beamBState`. Both publish `Sensors/beamRaw` with boot ID, sequence, capture time, levels, source, skipped slots and readbacks. Reconnect synchronizes the current pair. Raw reports can reveal a short transition that did not qualify. They cannot recover an entire unobserved pulse or guarantee MQTT delivery.
 
+### Gate post-link check, December 14
+
+The first Gate 2026.12.14.1 build check still selected a legacy queue layout when the Car display task was absent. That check could report `Cache-unsafe ISR state: tail` after linking. Both counters use the same capture ring. Each reader owns a `tail` field, and the interrupt handler never reads that field. The shared checker now validates the current ring globals, including `oldestWait`, `ringFilled`, `lastPins` and `dropped`, and verifies the pin reader when the compiler emits it separately. A missing symbol and incorrect memory placement produce distinct diagnostics.
+
+Pull the build tools and run a normal PlatformIO build. The ELF depends on the checker so a tool update triggers verification even after a failed post-link step. Require the beam ISR placement pass and a successful build before uploading. The checker update changes no firmware version, device configuration or count data. Host tests exercise the symbol layout and negative cases. Only the ESP32 build verifies placement in the actual target ELF.
+
 ## What to compare when debugging
 
 | Responsibility | Active source |
