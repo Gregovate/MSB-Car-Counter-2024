@@ -42,6 +42,13 @@ runpy.run_path(sys.argv[0],run_name='__main__')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('PASS:', result.stdout)
 
+    def test_detector_cannot_drift_in_one_checkout(self):
+        path = self.root / 'include/traffic/PassagePolicy.h'
+        path.write_bytes(path.read_bytes() + b'\n// local variant\n')
+        result = self.run_windows_verifier()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('PassagePolicy.h', result.stderr)
+
     def test_manual_version_and_changelog_edit_pass(self):
         path = self.root / 'src/main.cpp'
         data = path.read_text(encoding='utf-8')

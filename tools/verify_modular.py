@@ -33,6 +33,20 @@ def body_hashes(source):
         digest = hashlib.sha256(json.dumps(tokens(source[start:end]), ensure_ascii=False).encode()).hexdigest()
         yield name, digest
 
+def raw_publisher(root):
+    # Car already runs this exact body. Keep it in the installed translation
+    # unit while requiring its Gate counterpart to stay identical.
+    services = root / 'src/services'
+    path = services / 'LivePassage.cpp'
+    if not path.is_file():
+        path = services / 'VehicleDetector.cpp'
+    match = re.search(r'^void publishCurrentBeamLevels\(bool force\) \{.*?^\}',
+                      path.read_text(encoding='utf-8'), re.S | re.M)
+    if not match:
+        raise SystemExit('FAIL: missing raw beam publisher in ' + str(path))
+    return match.group()
+
+
 def compare_counter_sources(root, peer):
     """Flag new divergences, including modules present in only one checkout."""
     manifest = Path('tests/counter_source_roles.json')
@@ -57,6 +71,9 @@ def compare_counter_sources(root, peer):
     obsolete = sorted(exceptions - different)
     if obsolete:
         raise SystemExit('FAIL: remove obsolete counter source exceptions: ' + ', '.join(obsolete))
+
+    if raw_publisher(root) != raw_publisher(peer):
+        raise SystemExit('FAIL: raw GPIO publisher differs across counters')
 
 
 def main():
@@ -132,11 +149,29 @@ def main():
     # Migrate only the old summary flag. An empty date must still be the boot default.
     expected_state = expected_state.replace('bool flagDailyShowSummarySaved = false;',
                                             'uint32_t completedShowSummaryDate = 0;')
+    expected_enums = config['enum_tokens']
+    if expected_definitions.get('THIS_MQTT_CLIENT') == '"espGateCounter"':
+        # Gate 2026.12.14.1 retired the local detection switch, its debounce
+        # state and MQTT caches. Leave the historical extraction baseline intact.
+        expected_enums = re.sub(r'enum GateDetectState\s*\{[^}]*\}\s*;', '', expected_enums)
+        for retired in (
+            'bool stableRawA = HIGH; bool stableRawB = HIGH;',
+            'unsigned long lastRawAChangeMs = 0; unsigned long lastRawBChangeMs = 0;',
+            'GateDetectState gateDetectState = WAITING_FOR_CAR;',
+            'unsigned long beamATripTime_ms = 0; unsigned long bothBeamsBroken_ms = 0;',
+            'bool carPresentFlag = false;',
+            'int beamAState = 0; int lastBeamAState = -1; int beamBState = 0; int lastBeamBState = -1;',
+        ):
+            if expected_state.count(retired) != 1:
+                raise SystemExit('FAIL: unexpected historical Gate state for ' + retired)
+            expected_state = expected_state.replace(retired, '')
+        expected_state = expected_state.replace('minActivationDuration = 150;',
+                                                'minActivationDuration = 100;')
     if tokens(state) != tokens(expected_state):
         raise SystemExit('FAIL: state initialization values or ordering changed')
     state_header = mask_comments((root / 'include/traffic/RuntimeState.h').read_text(encoding="utf-8"))
     enums = ' '.join(re.findall(r'enum\s+\w+\s*\{[^}]*\}\s*;', state_header))
-    if tokens(enums) != tokens(config['enum_tokens']):
+    if tokens(enums) != tokens(expected_enums):
         raise SystemExit('FAIL: detector/pattern enum values changed')
     shared = json.loads((root / 'tests/shared_files.json').read_text(encoding="utf-8"))
     if args.peer:
@@ -159,7 +194,7 @@ def main():
         data=(root/name).read_bytes().replace(b'\r\n',b'\n')
         if hashlib.sha256(data).hexdigest()!=digest:
             raise SystemExit('FAIL: device-specific file changed: '+name)
-    print(f'PASS: {len(expected)} function bodies verified ({len(behavior)} explicit behavior revisions); original unaffected bodies, AP registration, GPIO/topics, state initialization and enums preserved; {len(shared)} shared files verified' + (' against peer' if args.peer else ''))
+    print(f'PASS: {len(expected)} function bodies verified ({len(behavior)} explicit behavior revisions); original unaffected bodies, AP registration, GPIO/topics and approved state migrations checked; {len(shared)} shared files verified' + (' against peer' if args.peer else ''))
 
 if __name__ == '__main__':
     main()

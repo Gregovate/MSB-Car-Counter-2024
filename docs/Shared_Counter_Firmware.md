@@ -4,6 +4,46 @@ The park uses one MQTT broker at `192.168.3.20:1883`. Both counters run the same
 
 Both projects define the editable release value as `const char FWVersion[]` in `src/main.cpp`. Both use `MQTT_PUB_FIRMWARE` and `publishFirmwareVersion()` for the retained version. Existing Home Assistant topics are `msb/traffic/CarCounter/System/firmware` and `msb/traffic/GateCounter/System/firmware`. The client IDs remain `espCarCounter` and `espGateCounter`. Read-only `/storageStatus` exposes the same MQTT state and attempt counters on both. Slot 1 means the one configured endpoint and slot 0 means the first attempt has yet to start.
 
+## Shared vehicle detector
+
+Car `2026.12.14.2` and Gate `2026.12.14.1` use the same [passage state machine](../include/traffic/PassagePolicy.h). Copy that file unchanged in either direction. Keep it free of pin numbers, device conditionals, MQTT topics, arch outputs, recording windows and entry or exit accounting. Future detector changes must pass the same traces in both projects.
+
+### What counts as one vehicle
+
+1. After startup or lost capture history, observe a clear lane before arming. A forward approach starts with a new debounced A activation. Save the applied delay with that activation.
+2. With B blocked, qualify when the elapsed time from A reaches the configured delay, subject to a 100 ms minimum. A may have cleared. There is no second B hold timer. Only Car has an arch. A qualified crossing calls for red.
+3. Count once on the qualified B release. Car's count indication is green. Report time to pass from A to B release. If A stays blocked through two B cycles, only the first can count.
+4. If A clears and vehicle Y blocks A while X still blocks B, save Y's A time and delay. X finishes on its own B release. Y needs its own B block and release. No all-clear interval is required between X and Y. The magnetic input only records observations on Gate.
+
+Both counters use a 50 ms debounce. The first stable sample is one millisecond beyond that interval. B must still be blocked at the qualification deadline. At a 950 ms setting, a debounced B release at 950 ms without earlier qualification fails, while one at 951 ms succeeds. A short gap after an A-only approach has the same 100 ms limit and additional overlap checks in both copies of `PassagePolicy`. A B-first reverse pass does not count.
+
+### Separate entrance and exit delays
+
+Drivers can leave faster than they enter. Apply each counter's own value from the full Home Assistant operating settings transaction (ninth field, index 8). Read back `msb/traffic/CarCounter/State/carDetectMs` and `msb/traffic/GateCounter/State/carDetectMs` after a fresh connection. A retained legacy `Config/beamWaitDuration` or `Config/carDetectMS` alone cannot establish the active value.
+
+The 2025 Car reference was 950 ms. December 13 SD settings recorded 925 ms for Car and 750 ms for Gate. Neither number establishes today's live setting. This change leaves the saved settings and HA helpers alone. Gate now measures its delay from A instead of starting a second timer after B arrives. Gate's former 150 ms floor becomes the same 100 ms floor as Car. It does not add 100 ms to the configured delay.
+
+For example, at 3 ft spacing, an A-to-B time of 175 ms corresponds to about 11.7 mph. If A clears at 675 ms and B clears at 850 ms, either counter accepts at 750 ms and rejects at 950 ms. A real vehicle that clears B before its deadline can still be missed. Review fast traffic against physical observations before choosing a new setpoint.
+
+The December 13 Gate backup contained 822 consecutive exit numbers in `ExitLog.csv`. Seventeen rows had `AB_Follow_ms` of 204 ms or less. Exit 809 at 20:55:22 had the shortest recorded `TimeToPass_ms` at 991 ms. The old Gate detector could record 150 ms for an earlier B arrival because of its activation floor. These are measurements from accepted passes only. They cannot establish the fastest unrecorded passage or prove that a longer delay would work.
+
+### Source and regression checks
+
+The November 22 [Gate rearm change](https://github.com/Gregovate/MSB-Gate-Counter-2025/commit/5ebf59229d82034a693fbd5068b236354b71da97) could require both beams to clear after counting X. The earlier [2025 Gate loop](https://github.com/Gregovate/MSB-Gate-Counter-2025/blob/4b18fe284591f5f2aa58e3af1269ece75eaae003/src/main.cpp#L2425-L2538) returned to waiting. Retaining Y's actual A time handles a queued approach explicitly. The all-clear rule predates the interrupt capture change.
+
+| Host simulation at 750 ms | 2025 Gate | Gate 2026.12.12.2 | Shared detector |
+| --- | ---: | ---: | ---: |
+| Two separated vehicles | 2 | 2 | 2 |
+| Y at A 300 ms before X releases B, with 400 ms clear on B | 2 | 1 | 2 |
+| 100 vehicles in the same continuous queue | 100 | 1 | 100 |
+| One uninterrupted A with two B cycles | 2 | 1 | 1 |
+
+The queue case reproduced a failure with zero capture drops. These synthetic results cannot establish how many exits were missed in service. A physical gap filtered by debounce cannot split two cars. A trailer presenting two full A/B sequences can still look like two vehicles.
+
+Run the peer command below and [the shared trace test](../tests/test_counter_parity.py) in both repositories. The peer check compares `PassagePolicy.h`, `BeamTimeline.h`, `BeamCapture.h` and `BeamCapture.cpp` byte for byte after normalizing Windows line endings. It also checks the complete raw GPIO publisher in Car's `LivePassage.cpp` against Gate's `VehicleDetector.cpp`. The test runs the production capture ring and detector with simulated GPIO and persistence callbacks at 500, 750, 925, 950 and 1,000 ms. It checks B-release timestamps, immediate and delayed service, a missed interrupt, fast passages, reverse motion, repeat B pulses, a settings change during a pair and capture overflow.
+
+Car maps A/B to GPIO 33/32. Gate maps A/B to GPIO 32/33. Both read the pair directly when caught up and use interrupts to record edges between reads. Gate keeps its operating INPUT mode and configures the pins before enabling interrupts. Captured levels are reported before debounce. Car keeps `Sensors/beam1State` and `Sensors/beam2State`. Gate keeps `Sensors/beamAState` and `Sensors/beamBState`. Both publish `Sensors/beamRaw` with boot ID, sequence, capture time, levels, source, skipped slots and readbacks. Reconnect synchronizes the current pair. Raw reports can reveal a short transition that did not qualify. They cannot recover an entire unobserved pulse or guarantee MQTT delivery.
+
 ## What to compare when debugging
 
 | Responsibility | Active source |
@@ -11,11 +51,11 @@ Both projects define the editable release value as `const char FWVersion[]` in `
 | Wi-Fi, broker retry, common connection announcement, firmware and Wi-Fi telemetry | `src/services/NetworkService.cpp` |
 | Asynchronous handshake and socket ownership | `src/services/MqttConnection.cpp` |
 | Bounded socket I/O and MQTT transport | `include/traffic/MqttSocket.h`, `src/services/MqttTransport.cpp` |
-| Device-specific reconnect work | `src/services/CounterMqttSession.cpp`. Car restores its beam diagnostics. Gate subscribes to the Car entry total. |
+| Device-specific reconnect work | `src/services/CounterMqttSession.cpp`. Both synchronize their GPIO reports. Gate also subscribes to the Car entry total. |
 | Ordered reconnect and heartbeat publication, common MQTT and HTTP diagnostics | `src/services/CounterTelemetry.cpp`, `src/services/CounterStatus.cpp`. |
 | Saved settings layout | `include/traffic/DeviceBrokerConfig.h`. No private file edits are needed. |
 
-For a paired source change, run the host tests and the peer check from each repository. The check compares active C++ source and headers in `src` and `include/traffic`. New differences fail unless explicitly recorded in `tests/counter_source_roles.json`. That file distinguishes hardware-specific code from modules that still combine shared and device-specific work. Passage detection, count publishing, scheduling and storage still contain such differences. Matching file names alone did not establish parity in the earlier refactor.
+For a paired source change, run the host tests and the peer check from each repository. The check compares active C++ source and headers in `src` and `include/traffic`. New differences fail unless explicitly recorded in `tests/counter_source_roles.json`. That file distinguishes hardware-specific code from modules that still combine shared and device-specific work. Count publishing, scheduling, storage and display adapters still contain such differences. Matching file names alone did not establish parity in the earlier refactor.
 
 From Gate's checkout with the standard project folders side by side:
 

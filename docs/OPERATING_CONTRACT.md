@@ -1,5 +1,9 @@
 # MSB Car / Gate Counter operating contract
 
+## December 14, 2026 · Vehicle detection
+
+Use [one shared passage policy](Shared_Counter_Firmware.md#shared-vehicle-detector) for both counters. This supersedes the historical Gate B-duration and all-clear rules below. A starts each vehicle's timer. Its own qualified B release counts it. A new A activation can start the next vehicle while B is still occupied. Preserve the separate HA delays because Gate traffic can travel faster. Keep device-specific outputs and official recording windows outside the detector. Verify every detector edit against the other project and run the identical-input tests in both.
+
 **November 25 handoff for Firmware Refactoring Analysis Part 2.** Resume from `main` in all three repositories. Home Assistant owns the schedule, offsets and dated extension. Both counters consume those settings and return applied state, traffic observations and recording health. The paired source baseline is Car .31 / Gate .24. Production testing has been limited. Friday, November 27 is the first public-night field evaluation. November 24 telemetry confirmed both installed versions in TEST. Record Friday’s production observations in the linked system check.
 
 [Show Controls integration and Friday checks](https://github.com/Gregovate/MSB-Show-Controls/blob/main/docs/friday-system-check.md) · [Car Counter main](https://github.com/Gregovate/MSB-Car-Counter-2024/tree/main) · [Gate Counter main](https://github.com/Gregovate/MSB-Gate-Counter-2025/tree/main)

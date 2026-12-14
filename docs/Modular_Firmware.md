@@ -1,3 +1,5 @@
+> **December 14, 2026.** See the [current shared detector and wiring](Shared_Counter_Firmware.md#shared-vehicle-detector). The original extraction below records the old state names, timings and magnetic sensor assumptions.
+
 > Update 2026-11-04: `.3` deliberately changes calendar/storage behavior. See [Recording year protection](Recording_Year_Protection.md) for the current rules, validation and remaining work. The structural-refactor evidence below is historical.
 
 The [paired source comparison and current networking implementation](Shared_Counter_Firmware.md) records the December 5 parity correction.
@@ -32,7 +34,7 @@ This change implements matching module boundaries in the Car and Gate firmware. 
 
 Each service has a corresponding header under `include/traffic`. Shared declarations do not allocate a second RTC, display, SD File, network connection, MQTT client or queue. The original initialization order is retained in RuntimeState.cpp. Credentials are included once; this avoids duplicate definitions when a local secrets.h contains configuration objects rather than macros.
 
-## What is shared today
+## Shared modules at the original extraction
 
 The common transport, DHT reader, RTC helpers, OTA/web helpers and shared interface files are byte-identical in both repositories. `tests/shared_files.json` records their hashes. Run the verifier with `--peer` to compare the two local projects. This is an explicitly checked mirror while both applications remain in separate repositories; it is not a centrally installed dependency. Do not edit one copy without updating/verifying the counterpart. A pinned common library can replace this mirror after the module interfaces are proven in hardware.
 

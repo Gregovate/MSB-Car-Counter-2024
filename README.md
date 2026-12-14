@@ -2,6 +2,8 @@
 
 **Car 2026.12.14.2** starts each vehicle's timer on A. When A clears and the next vehicle blocks A while the first still occupies B, Car keeps that new start time. Each vehicle needs its own B block and qualified release. There is no need for both beams to be clear together between vehicles. A single uninterrupted A block cannot count twice.
 
+Gate 2026.12.14.1 uses this [same detector](docs/Shared_Counter_Firmware.md#shared-vehicle-detector) with its own delay for faster exits. The parity checks and documentation require no Car rebuild.
+
 The counter checks both GPIOs directly and reports captured changes on the existing beam topics with timestamps in `Sensors/beamRaw`. A trailer that interrupts both beams twice can still register twice. See the [December 13 evidence, limitations and regression tests](docs/incident-2026-12-13-rearm.md). The recording schedule, detection settings and storage rules are unchanged.
 
 Firmware **2026.12.12.2** automatically clears an unconfirmed close when the saved files match flash. The counter frees verified journal space overnight and keeps a restart checkpoint. See [automatic cleanup and daily backups](docs/NightlyJournal.md) and the [rollover checks](docs/OPERATING_CONTRACT.md#verify-the-day-that-closed-202612121).
