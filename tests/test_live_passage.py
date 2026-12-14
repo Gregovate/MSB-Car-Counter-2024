@@ -7,24 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class LivePassageTest(unittest.TestCase):
-    def test_outputs_while_accounting_is_stopped(self):
-        self.run_trace()
-
-    def test_stalled_foreground_at_six_cars_per_minute(self):
-        self.run_trace(stall_probe=True, spacing=10000)
-
-    def test_stalled_foreground_with_close_pairs(self):
-        self.run_trace(stall_probe=True)
-
-    def run_trace(self, stall_probe=False, spacing=1800):
-        with tempfile.TemporaryDirectory() as folder:
-            p = Path(folder)
-            for sub in ('traffic','driver','soc'):
-                (p / sub).mkdir()
-            for header in ('driver/gpio.h','soc/gpio_struct.h','esp_intr_alloc.h','esp_timer.h'):
-                (p / header).write_text('')
-            (p / 'traffic/Firmware.h').write_text(r'''#pragma once
+HOST_STUBS = r'''#pragma once
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -32,6 +15,7 @@ class LivePassageTest(unittest.TestCase):
 #include <cstring>
 #include <deque>
 #include <vector>
+#include <string>
 #include "traffic/LivePassage.h"
 #include "traffic/BeamTimeline.h"
 constexpr int pdPASS=1,pdTRUE=1,portMAX_DELAY=-1,HIGH=1,LOW=0,WHITE=1,BLACK=0;
@@ -56,11 +40,19 @@ void vTaskDelay(int){}
 int xTaskCreatePinnedToCore(void(*)(void*),const char*,int,void*,int,void*,int){return pdPASS;}
 #define MQTT_PUB_BEAM_A_STATE "A"
 #define MQTT_PUB_BEAM_B_STATE "B"
-bool mqttOnline(){return true;}
+bool connected=true;
+bool mqttOnline(){return connected;}
+uint32_t esp_random(){return 424242;}
 struct Client {
  std::vector<int> reports;
+ std::vector<std::string> snapshots;
+ int failNext=0;
  bool publish(const char* topic,const char* value,bool retained){
-   assert(retained);reports.push_back((topic[0]=='B'?2:0)+(value[0]=='1'));return true;
+   assert(retained);
+   if(failNext>0 && --failNext==0)return false;
+   if(!strcmp(topic,"counter/Sensors/beamRaw")){snapshots.emplace_back(value);return true;}
+   assert(!strcmp(topic,"A") || !strcmp(topic,"B"));
+   reports.push_back((topic[0]=='B'?2:0)+(value[0]=='1'));return true;
  }
 }mqtt_client;
 void serviceIdleArchPattern(){} void setLiveIdleOwnership(bool){}
@@ -98,11 +90,32 @@ unsigned long liveCountWindowMs(){return 86400000;}
 void consumeLiveSample(uint32_t,bool,bool,const traffic::PassagePolicy& choice){
  if(choice.finished && choice.accepted){++totalDailyCars;settleLiveDisplay();}
 }
-''')
+'''
+
+
+class LivePassageTest(unittest.TestCase):
+    def test_outputs_while_accounting_is_stopped(self):
+        self.run_trace()
+
+    def test_stalled_foreground_at_six_cars_per_minute(self):
+        self.run_trace(stall_probe=True, spacing=10000)
+
+    def test_stalled_foreground_with_close_pairs(self):
+        self.run_trace(stall_probe=True)
+
+    def run_trace(self, stall_probe=False, spacing=1800):
+        with tempfile.TemporaryDirectory() as folder:
+            p = Path(folder)
+            for sub in ('traffic','driver','soc'):
+                (p / sub).mkdir()
+            for header in ('driver/gpio.h','soc/gpio_struct.h','esp_intr_alloc.h','esp_timer.h','esp_system.h'):
+                (p / header).write_text('')
+            (p / 'traffic/Firmware.h').write_text(HOST_STUBS)
             (p / 'test.cpp').write_text('#include "' + str(ROOT / 'src/services/BeamCapture.cpp') + '"\n#include "' + str(ROOT / 'src/services/LivePassage.cpp') + '"\n' + r'''
 int main(){
  initializeBeamCapture(33,32);
  startLivePassages(traffic::PassagePolicy{});
+ publishCurrentBeamLevels(true);
  auto poll=[&](uint32_t at,bool a,bool b){
    ticks=at;
    uint32_t bits=(a?2:0)|(b?1:0);
@@ -149,12 +162,17 @@ int main(){
  poll(3700300,false,false);poll(3700351,false,false);
  assert(pins[1] && !pins[0] && shown==119 && frames==2 && totalDailyCars==117);
  int before=writes;drainLivePassages();presentCurrentPassage();
- assert((mqtt_client.reports==std::vector<int>{0,2})); // Backlog never replays old broken beams.
+ // The independent GPIO cursor preserves both complete crossings. No
+ // archived detector events are replayed on the physical arch or OLED.
+ for(int i=0;i<8;++i)publishCurrentBeamLevels(false);
+ assert((mqtt_client.reports==std::vector<int>{0,2,1,3,0,2,1,3,0,2}));
  assert(totalDailyCars==119 && liveDisplayCount(totalDailyCars)==119 && writes==before && frames==2);
  // A reverse crossing leaves both the live and dated totals alone.
  poll(3800000,false,true);poll(3800051,false,true);poll(3800200,true,true);
  poll(3800251,true,true);poll(3801000,false,false);poll(3801051,false,false);
- drainLivePassages();assert(shown==119 && totalDailyCars==119 && writes==before);
+ drainLivePassages();
+ for(int i=0;i<3;++i)publishCurrentBeamLevels(false);
+ assert(shown==119 && totalDailyCars==119 && writes==before);
  poll(3810000,true,false);poll(3810051,true,false);
  publishCurrentBeamLevels(false);
  assert(mqtt_client.reports.back()==1);

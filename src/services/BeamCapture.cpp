@@ -17,6 +17,8 @@ DRAM_ATTR volatile uint32_t head=0,dropped=0;
 DRAM_ATTR uint32_t oldestWait=0;
 DRAM_ATTR bool ringFilled=false;
 constexpr uint32_t waitSetting = 0x80000000UL;
+constexpr uint32_t readback = 0x40000000UL;
+DRAM_ATTR uint32_t lastPins=0;
 DRAM_ATTR uint32_t maskA=0,maskB=0;
 DRAM_ATTR bool highA=false,highB=false;
 DRAM_ATTR portMUX_TYPE captureMux=portMUX_INITIALIZER_UNLOCKED;
@@ -37,21 +39,74 @@ std::atomic<uint32_t> maxGap{0};
 // Called with captureMux held. Remember the delay at the oldest retained
 // edge so a reader can still qualify complete vehicles following an overflow.
 void IRAM_ATTR appendEdge(uint32_t us, uint32_t levels) {
+    if (!(levels & waitSetting)) lastPins=levels & 3U;
     const uint32_t slot=head & (capacity-1);
     if (ringFilled && (edges[slot].levels & waitSetting)) oldestWait=edges[slot].levels & ~waitSetting;
     edges[slot]={us,levels};
     ++head;
     if (slot==capacity-1) ringFilled=true;
 }
+// Read the pair together. GPIO33 and GPIO32 share the same input register.
+// Read under captureMux so a delayed ISR cannot enqueue an older pair after
+// a foreground sample. Both capture paths timestamp the actual observation.
+inline uint32_t IRAM_ATTR readBeamPins() {
+    const uint32_t lo=GPIO.in,hi=GPIO.in1.val;
+    return ((highA?hi:lo)&maskA?1U:0U)|((highB?hi:lo)&maskB?2U:0U);
+}
 void IRAM_ATTR captureEdge(void*) {
-    uint32_t lo=GPIO.in,hi=GPIO.in1.val;
-    uint32_t levels=((highA?hi:lo)&maskA?1U:0U)|((highB?hi:lo)&maskB?2U:0U);
     portENTER_CRITICAL_ISR(&captureMux);
+    const uint32_t levels=readBeamPins();
     const uint32_t us=static_cast<uint32_t>(esp_timer_get_time());
     appendEdge(us,levels);
     portEXIT_CRITICAL_ISR(&captureMux);
 }
+// Caller holds captureMux. Preserve a changed level once for every reader.
+// Never backdate a missed notification or synthesize a completed passage.
+uint64_t checkPinsLocked() {
+    const uint32_t pins=readBeamPins();
+    const uint64_t nowUs=esp_timer_get_time();
+    if(pins!=lastPins) appendEdge(static_cast<uint32_t>(nowUs),pins|readback);
+    return nowUs;
 }
+}
+// This third cursor is foreground-only. It never advances, resets, or holds up
+// either detector reader. No socket access or formatting under the capture lock.
+bool nextRawBeamSample(RawBeamSample& sample, bool newSession) {
+    static uint32_t cursor=0;
+    static uint64_t throughUs=0;
+    static bool seeded=false;
+    if (!captureOk) return false;
+    Edge edge{};
+    portENTER_CRITICAL(&captureMux);
+    const uint32_t queued=head-cursor;
+    const uint64_t nowUs=(newSession || !queued) ? checkPinsLocked() : esp_timer_get_time();
+    // Only low 32 bits of microseconds are stored in the ring. A long delay
+    // makes their epoch ambiguous even if the buffer has not filled.
+    const bool gap=queued>capacity || (queued && nowUs-throughUs>=4000000000ULL);
+    const bool snapshot=newSession || gap || !queued;
+    if (snapshot) {
+        // A gap skips stale telemetry only. Both detector cursors keep their
+        // place and receive the same current physical sample.
+        if(gap && !newSession) checkPinsLocked();
+        edge.levels=lastPins;
+        cursor=head;
+    } else {
+        edge=edges[cursor & (capacity-1)];
+        ++cursor;
+    }
+    portEXIT_CRITICAL(&captureMux);
+    throughUs=snapshot ? nowUs : nowUs-uint32_t(uint32_t(nowUs)-edge.us);
+    // Settings updates share this ring. Never turn them into beam changes.
+    if (edge.levels & waitSetting) return false;
+    // The very first ring entry seeds the detector at boot. A reconnect
+    // discards earlier queued slots rather than playing old traffic as live.
+    const uint32_t seed=(!seeded && queued && queued<=capacity)?1U:0U;
+    seeded=true;
+    sample={throughUs,edge.levels & 3U,snapshot ? queued-seed : 0U,
+            newSession ? "sync" : gap ? "gap" : (snapshot || (edge.levels & readback)) ? "readback" : "edge"};
+    return true;
+}
+
 void initializeBeamCapture(int aPin,int bPin) {
     if(initialized)return;
     initialized=true;accounting.lastService=millis();
@@ -103,7 +158,9 @@ void drainReader(Reader& reader,bool liveReader,uint32_t debounceMs,BeamSampleSi
         bool available=false, lost=false;
         uint64_t boundaryUs;
         portENTER_CRITICAL(&captureMux);
-        boundaryUs=esp_timer_get_time();
+        // Poll on every caught-up pass, even with MQTT down and no interrupt.
+        // A stalled reader consumes older changes before advancing to now.
+        boundaryUs=(head==reader.tail) ? checkPinsLocked() : esp_timer_get_time();
         const uint32_t availableEdges=head-reader.tail;
         if((ambiguous && availableEdges) || availableEdges>capacity) {
             const uint32_t missing=availableEdges>capacity ? availableEdges-capacity : 1U;
@@ -111,8 +168,7 @@ void drainReader(Reader& reader,bool liveReader,uint32_t debounceMs,BeamSampleSi
             if (ambiguous) {
                 // The microsecond timestamps can no longer be dated reliably.
                 reader.tail=head;reader.wait=latestWait;
-                uint32_t lo=GPIO.in,hi=GPIO.in1.val;
-                edge.levels=((highA?hi:lo)&maskA?1U:0U)|((highB?hi:lo)&maskB?2U:0U);
+                edge.levels=readBeamPins();
             } else {
                 // The first partial crossing is unknown. Rearm at the first
                 // observed both-clear and process the rest of the retained ring.

@@ -1,6 +1,7 @@
 #include "traffic/Firmware.h"
 #include "traffic/LivePassage.h"
 #include <atomic>
+#include <esp_system.h>
 
 namespace {
 StaticSemaphore_t displayStorage;
@@ -9,9 +10,6 @@ SemaphoreHandle_t displayMutex=xSemaphoreCreateRecursiveMutexStatic(&displayStor
 traffic::PassagePolicy live, dated;
 std::atomic<unsigned> alarmMs{60000};
 std::atomic<bool> enabled{false};
-// Beam tiles represent the present debounced levels, independent of the accounting FIFO.
-std::atomic<unsigned> liveLevels{0};
-int publishedLevels=-1; // Foreground MQTT owner only.
 unsigned debounceMs,minimumMs;
 bool previousA=false,previousB=false,alarmSent=false,dispatching=false;
 bool datedA=false,datedB=false,datedAlarm=false;
@@ -45,16 +43,16 @@ void liveSample(uint32_t at,bool a,bool b) {
     const bool alreadyRed=live.qualified && !live.completed;
     live.update(a,b,at,minimumMs,capturedWaitSetting(true));
     previousA=a;previousB=b;
-    if(changed) liveLevels.store(unsigned(a) | (unsigned(b)<<1));
     if(live.started)alarmSent=false;
     const bool red=live.qualified && !live.completed;
     const bool alarm=live.active && !live.completed && !alarmSent && at-live.start>=alarmMs.load();
     if(alarm) alarmSent=true;
     if(!changed && !live.started && !live.finished && red==alreadyRed && !alarm)return;
 
-    const bool owns=live.active && (live.qualified || !strcmp(live.reason,"PENDING"));
+    const bool owns=live.rearmOnA() ||
+                    (live.active && (live.qualified || !strcmp(live.reason,"PENDING")));
     setLiveIdleOwnership(owns || live.finished);
-    if(live.started && a && !b) nextLamp=Approach;
+    if(live.started && !live.fromQueuedA && a && !b && owns) nextLamp=Approach;
     if(red && !alreadyRed) nextLamp=Red;
     if(live.finished && live.accepted) {
         CounterDisplayLock lock;
@@ -75,8 +73,12 @@ void liveSample(uint32_t at,bool a,bool b) {
 // delayed, intermediate transitions from historical input never flash the lamps.
 void presentCurrentPassage() {
     const uint32_t confirmed=confirmedAt.exchange(0);
-    if(confirmed && confirmed==lastFinishedAt && live.completed && live.accepted) {
-        nextLamp=Counted;redrawCount=true;
+    if(confirmed && confirmed==lastFinishedAt) {
+        // A dated confirmation at reset may follow the next approach.
+        // Update the number without overwriting that vehicle's red arch.
+        redrawCount=true;
+        if((live.completed && live.accepted) || (live.fromQueuedA && !live.qualified))
+            nextLamp=Counted;
     }
     if(nextLamp==Keep && !redrawCount)return;
     if(nextLamp==Red) {
@@ -120,12 +122,11 @@ void startLivePassages(const traffic::PassagePolicy& current) {
     serviceIdleArchPattern(); // Start the idle clock before handing over both pins.
     live=current;dated=current;
     startPresentationReader(waitDuration);
-    if(live.active && !live.completed && (live.qualified || !strcmp(live.reason,"PENDING"))) {
+    if(live.rearmOnA() || (live.active && (live.qualified || !strcmp(live.reason,"PENDING")))) {
         setLiveIdleOwnership(true);
-        nextLamp=live.qualified ? Red : Approach;
+        nextLamp=live.qualified && !live.completed ? Red : Approach;
     }
     previousA=datedA=stableFirstBeamState;previousB=datedB=stableSecondBeamState;
-    liveLevels.store(unsigned(previousA) | (unsigned(previousB)<<1));
     savedBase=totalDailyCars;refreshWindow();
     debounceMs=debounceDelay;minimumMs=minActivationDuration;
     syncLiveDetectorSettings(waitDuration,carCounterTimeout);
@@ -138,7 +139,6 @@ void startLivePassages(const traffic::PassagePolicy& current) {
 void resetLivePassageAfterLoss() {
     live=traffic::PassagePolicy{};nextLamp=Keep;
     previousA=previousB=alarmSent=false;
-    liveLevels.store(0);
     setLiveIdleOwnership(false);
 }
 void resetAccountingPassageAfterLoss() {
@@ -188,26 +188,64 @@ void settleLiveDisplay() {
     else {CounterDisplayLock lock;savedBase=totalDailyCars;}
 }
 void publishCurrentBeamLevels(bool force) {
-    const int levels=static_cast<int>(liveLevels.load());
-    if ((!force && levels==publishedLevels) || !livePassagesEnabled() || !mqttOnline()) return;
-    // A failed socket write is retried with the latest levels on the next drain.
-    const int changed=(force || publishedLevels<0) ? 3 : levels^publishedLevels;
-    if ((changed&1) && !mqtt_client.publish(MQTT_PUB_BEAM_A_STATE,(levels&1)?"1":"0",true)) return;
-    if ((changed&2) && !mqtt_client.publish(MQTT_PUB_BEAM_B_STATE,(levels&2)?"1":"0",true)) {
-        publishedLevels=-1;
-        return;
+    // Single foreground owner. Send one captured sample per service call so
+    // an MQTT backlog cannot take over the loop. The accounting and lamp
+    // cursors never depend on this cursor or on a successful socket write.
+    static bool inSession=false;
+    static RawBeamSample sample{};
+    static uint32_t last=0, sequence=0, skipped=0, readbacks=0;
+    static unsigned pending=0;
+    if (!mqttOnline()) { inSession=false; return; }
+    // A reconnect runs detectCar() before subscribeDeviceTopics(). Only the
+    // latter can start a session. Never publish old offline levels as current.
+    if (!force && !inSession) return;
+    if (force || !pending) {
+        if (!nextRawBeamSample(sample,force)) return;
+        const bool resync=force || sample.skippedSlots!=0;
+        const unsigned changes=resync ? 3U : (last ^ sample.levels);
+        if (!changes) return; // Duplicate interrupt, or an unchanged idle read.
+        inSession=true;
+        skipped+=sample.skippedSlots;
+        if (strcmp(sample.source,"readback")==0) ++readbacks;
+        ++sequence;
+        pending=changes | 4U;
     }
-    publishedLevels=levels;
+
+    // Retain the existing numeric payloads. If any write fails, finish this
+    // sample before consuming another. Reconnect supersedes it with a sync.
+    if (pending&1U) {
+        if (!mqtt_client.publish(MQTT_PUB_BEAM_A_STATE,(sample.levels&1U)?"1":"0",true)) return;
+        pending&=~1U;
+    }
+    if (pending&2U) {
+        if (!mqtt_client.publish(MQTT_PUB_BEAM_B_STATE,(sample.levels&2U)?"1":"0",true)) return;
+        pending&=~2U;
+    }
+    // One retained companion record describes the sampled pair. Sequence is
+    // per boot. QoS 0 can still lose messages after a successful socket write.
+    static const uint32_t bootId=esp_random();
+    char payload[192];
+    const int used=snprintf(payload,sizeof(payload),
+        "{\"bootId\":%lu,\"seq\":%lu,\"uptimeUs\":%llu,\"a\":%u,\"b\":%u,"
+        "\"source\":\"%s\",\"skippedSlots\":%lu,\"readbacks\":%lu}",
+        static_cast<unsigned long>(bootId),static_cast<unsigned long>(sequence),
+        static_cast<unsigned long long>(sample.us),unsigned(sample.levels&1U),
+        unsigned((sample.levels>>1)&1U),sample.source,static_cast<unsigned long>(skipped),
+        static_cast<unsigned long>(readbacks));
+    if (used<=0 || static_cast<size_t>(used)>=sizeof(payload) ||
+        !mqtt_client.publish(topic_base_path "/Sensors/beamRaw",payload,true)) return;
+    last=sample.levels;
+    pending=0;
 }
 void drainLivePassages() {
     if(dispatching)return;
     dispatching=true;
-    publishCurrentBeamLevels(false);
     {
         CounterDisplayLock lock;
         savedBase=totalDailyCars;
     }
     refreshWindow();
     serviceBeamCapture(debounceMs,datedSample);
+    publishCurrentBeamLevels(false);
     dispatching=false;
 }

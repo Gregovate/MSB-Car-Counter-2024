@@ -1,5 +1,9 @@
 # MSB Car Counter 2024 Documentation
 
+**Car 2026.12.14.2** starts each vehicle's timer on A. When A clears and the next vehicle blocks A while the first still occupies B, Car keeps that new start time. Each vehicle needs its own B block and qualified release. There is no need for both beams to be clear together between vehicles. A single uninterrupted A block cannot count twice.
+
+The counter checks both GPIOs directly and reports captured changes on the existing beam topics with timestamps in `Sensors/beamRaw`. A trailer that interrupts both beams twice can still register twice. See the [December 13 evidence, limitations and regression tests](docs/incident-2026-12-13-rearm.md). The recording schedule, detection settings and storage rules are unchanged.
+
 Firmware **2026.12.12.2** automatically clears an unconfirmed close when the saved files match flash. The counter frees verified journal space overnight and keeps a restart checkpoint. See [automatic cleanup and daily backups](docs/NightlyJournal.md) and the [rollover checks](docs/OPERATING_CONTRACT.md#verify-the-day-that-closed-202612121).
 
 Use `YYYY.MM.DD.revision` for `FWVersion` in [src/main.cpp](src/main.cpp). Start at 1 on each local release date and increment for each distinct build released that day. Reflashing the same binary keeps its version. Describe changes in the changelog at the top of that file.
@@ -25,7 +29,7 @@ The MSB Car Counter 2024 is a sophisticated vehicle traffic monitoring system de
 
 ### Vehicle Detection
 - **Beam Sensors**: Accurate vehicle detection using IR beam sensors.
-- **State Machine Logic**: Ensures reliable detection and eliminates false positives.
+- **State Machine Logic**: Uses A to start timing and B to complete a qualified passage.
 
 ### Data Management
 - **Real-Time Logging**: Logs hourly, daily, and show-specific vehicle counts to an SD card.
@@ -110,7 +114,7 @@ PlatformIO installs the same AsyncTCP 3.3.2 and ESPAsyncWebServer 3.6.0 versions
 For more detailed information about specific components, see the following:
 
 - [MQTT Reset Topics](docs/mqtt_reset_topics.md): Detailed descriptions of MQTT reset topics and their payloads.
-- [Changelog](docs/changelog.md): A history of updates, fixes, and new features in the Gate Counter project.
+- [Changelog](docs/changelog.md) for Car Counter releases.
 
 ---
 

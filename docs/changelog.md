@@ -1,3 +1,11 @@
+# Car 2026.12.14.2
+
+- Remember the following car's A activation while the first car still occupies B. Require a separate B block and qualified release for each count. Keep the configured delay, 50 ms debounce, show schedule and journal format.
+- Check GPIO33 and GPIO32 against the captured pair. Feed any difference into the same timed input history for the arch, OLED and accounting. Include the raw beam reporting developed in the local 2026.12.14.1 candidate.
+- Show `A_RETRIGGER_THEN_B` in Passage Debug for a new A activation during the previous B block. Repeated B pulses on a continuous A cannot count again. [Evidence and test results](incident-2026-12-13-rearm.md)
+
+The release history in [main.cpp](../src/main.cpp) includes intervening versions.
+
 # Release .10 — 2026-11-05
 
 - Retry count restoration after valid RTC time returns; preserve blocked detections separately in NVS.

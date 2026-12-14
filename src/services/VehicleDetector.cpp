@@ -213,15 +213,19 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     setCountEventMillis(now);
     if(!rawA && !rawB && !wasBothClear)bothClearAt=now;
     wasBothClear=!rawA && !rawB;
-    const bool changedA=rawA!=stableFirstBeamState;
-    const bool changedB=rawB!=stableSecondBeamState;
     stableFirstBeamState=rawA;stableSecondBeamState=rawB;
     firstBeamState=stableFirstBeamState;secondBeamState=stableSecondBeamState;
     if(!livePassagesEnabled()) passage.update(firstBeamState,secondBeamState,now,minActivationDuration,waitDuration);
     if(passage.started) {
-        clearBeforePassage=now-bothClearAt;
+        // With A occupied at the preceding B release there was no all-clear
+        // interval. The previous car's idle time must not leak into this row.
+        clearBeforePassage=passage.fromQueuedA ? 0 : now-bothClearAt;
         ++passageSequence;passageCountBefore=totalDailyCars;
-        if (!passage.resumedApproach) passageStartedLocal=passageDebug ? passageTimestamp() : String("");
+        if (!passage.resumedApproach) {
+            if(passageDebug && passage.fromQueuedA) setCountEventMillis(passage.start);
+            passageStartedLocal=passageDebug ? passageTimestamp() : String("");
+            if(passageDebug && passage.fromQueuedA) setCountEventMillis(now);
+        }
         passageAlarmReported=false;
         firstBeamTripTime=passage.start;
     }
@@ -251,12 +255,6 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
         }
         if(clearAlarm) publishMQTT(MQTT_PUB_ALARM,"CLEAR",true);
     }
-    // Apply the local red/green and OLED transition before publishing raw
-    // beam status: a broker write on this edge can block the foreground.
-    if(!livePassagesEnabled()) {
-        if(changedA) publishMQTT(MQTT_PUB_BEAM_A_STATE,String(rawA),true);
-        if(changedB) publishMQTT(MQTT_PUB_BEAM_B_STATE,String(rawB),true);
-    }
     if(passage.finished) reportPassage("COMPLETE",totalDailyCars);
     // Compatibility state is observational; unqualified passages do not drive arches.
     currentCarDetectState=passage.active ? (firstBeamState && secondBeamState ? BOTH_BEAMS_HIGH:FIRST_BEAM_HIGH):WAITING_FOR_CAR;
@@ -265,7 +263,8 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
 // A forward approach owns the arches from A until the passage ends.
 // Keep the accepted indication while a qualified vehicle is still on a beam.
 bool vehicleArchFeedbackActive() {
-    return passage.active && (passage.qualified || strcmp(passage.reason,"PENDING")==0);
+    return passage.rearmOnA() ||
+           (passage.active && (passage.qualified || strcmp(passage.reason,"PENDING")==0));
 }
 
 void consumeLiveSample(uint32_t now,bool a,bool b,const traffic::PassagePolicy& decision) {
@@ -275,7 +274,10 @@ void consumeLiveSample(uint32_t now,bool a,bool b,const traffic::PassagePolicy& 
 void beginLiveDetection(){startLivePassages(passage);}
 void detectCar(){
     if(livePassagesEnabled()) drainLivePassages();
-    else serviceBeamCapture(debounceDelay,processBeamSample);
+    else {
+        serviceBeamCapture(debounceDelay,processBeamSample);
+        publishCurrentBeamLevels(false); // Same raw reporting if the lamp task failed.
+    }
 }
 void resetBeamDetectorAfterLoss(){passage=traffic::PassagePolicy{};}
 

@@ -56,7 +56,9 @@ int main(){
  assert(!pulses.qualified && !pulses.finished && pulses.active);
  pulse(true,true,710);pulse(true,false,810);
  assert(pulses.finished && pulses.accepted && pulses.followMs==100);
- pulse(true,true,910);pulse(false,false,1010);assert(!pulses.finished);
+ pulse(true,true,910);pulse(false,false,1010);
+ assert(pulses.finished && !pulses.accepted && !pulses.fromQueuedA);
+ assert(!strcmp(pulses.reason,"A_ALREADY_USED"));
  // Clearing both before qualification separates the next B-first passage.
  pulse(true,false,2010);pulse(true,true,2210);pulse(true,false,2310);
  pulse(false,false,2410);assert(pulses.finished && !pulses.accepted);
@@ -78,6 +80,65 @@ int main(){
  // Repeated close arrivals with 100 ms both-clear intervals: no cooldown.
  PassagePolicy queue;
  for(unsigned i=0;i<100;++i) forward(queue,i*1300U);
+ // A re-breaks before the first B release. B can break again before
+ // the next service call. No simultaneous all-clear is required.
+ for(uint32_t base : {0U,0xfffffa00U}) {
+  PassagePolicy pair;
+  auto sample=[&](uint32_t dt,bool a,bool b,unsigned delay=500){
+   pair.update(a,b,base+dt,100,delay);
+  };
+  sample(0,0,0);sample(100,1,0);sample(350,1,1);sample(1000,0,1);
+  sample(1200,1,1);sample(1300,1,0,950);
+  assert(pair.finished && pair.accepted && pair.rearmOnA());
+  // Settings changed at B release. Y already started on A at 1200.
+  sample(1400,1,1,950);
+  assert(pair.started && pair.fromQueuedA && pair.start==base+1200 && !pair.qualified);
+  assert(pair.followMs==200 && pair.detectDelay==500);
+  sample(1699,1,1);assert(!pair.qualified);
+  sample(1700,1,1);assert(pair.qualified);sample(1800,0,1);
+  sample(1900,0,0);
+  assert(pair.finished && pair.accepted && pair.aMs==600 && pair.bMs==500);
+  sample(2000,0,0);assert(!pair.finished);
+ }
+ // Stopped traffic: every A except the first begins while the prior
+ // vehicle still occupies B. No two-beam clear or idle tick until the end.
+ for(unsigned delay : {500U,925U,950U}) {
+  PassagePolicy line;
+  unsigned count=0;
+  auto level=[&](uint32_t t,bool a,bool b){
+   line.update(a,b,t,100,delay);
+   if(line.finished && line.accepted) ++count;
+  };
+  level(0,0,0);level(100,1,0);
+  for(unsigned n=0;n<100;++n){
+   unsigned t=100+n*2000;
+   level(t+1200,1,1);
+   assert(line.qualified && line.start==t && line.followMs==1200 && count==n);
+   level(t+1650,0,1);
+   if(n<99) level(t+2000,1,1);
+   assert(line.qualified && count==n);
+   level(t+3020,n<99,0);
+   assert(count==n+1 && line.aMs==1650 && line.bMs==1820 && line.maxOverlap==450);
+  }
+  assert(!line.active && !line.rearmOnA());
+ }
+ // An early, unqualified X release cannot lend its timer to Y.
+ PassagePolicy early;
+ update(early,0,0,0);update(early,1,0,100);update(early,1,1,200);
+ update(early,0,1,300);update(early,1,1,400);update(early,1,0,500);
+ assert(early.finished && !early.accepted && early.rearmOnA());
+ update(early,1,1,650);assert(!early.qualified && early.start==400);
+ update(early,1,1,900);assert(early.qualified);
+ update(early,0,0,1200);assert(early.finished && early.accepted);
+ // A second B pulse cannot reuse X's A. A fresh start during the
+ // rejected pulse is valid only for the B block after it.
+ PassagePolicy used;
+ update(used,0,0,0);update(used,1,0,100);update(used,1,1,700);
+ update(used,1,0,1100);assert(used.accepted && !used.rearmOnA());
+ update(used,1,1,1600);update(used,0,1,1700);update(used,1,1,1900);
+ update(used,1,0,3200);assert(used.finished && !used.accepted && used.rearmOnA());
+ update(used,1,1,3350);assert(used.qualified && used.start==1900);
+ update(used,0,0,3600);assert(used.finished && used.accepted);
  // Startup with a blocked beam cannot count a partial event.
  PassagePolicy boot;update(boot,true,false,0);update(boot,true,true,1000);
  update(boot,false,false,2000);assert(!boot.finished);forward(boot,3000);

@@ -19,6 +19,7 @@ class DetectorIntegration(unittest.TestCase):
 bool livePassagesEnabled(){return false;}
 void startLivePassages(const traffic::PassagePolicy&){}
 void drainLivePassages(){}
+void publishCurrentBeamLevels(bool){}
 void clearCountEventTime(){}
 #define LOW 0
 #define HIGH 1
@@ -108,7 +109,7 @@ int main(){
  assert(totalDailyCars==26 && writes==0);
  forward(26000);assert(totalDailyCars==27 && noCarTimer>26000 && writes==0);
  forward(32000);assert(totalDailyCars==28); // six seconds apart
- // Count at B-clear even while A is held; never repeat until both clear.
+ // Count at B-clear even while A is held. A alone cannot repeat a count.
  sample(1,0,36000);sample(1,1,36200);sample(1,1,36800);
  assert(passage.qualified);
  sample(1,0,37200);assert(totalDailyCars==29);
@@ -159,7 +160,7 @@ int main(){
  beam(1311,1,0); // First qualified B clear, with A still blocked.
  assert(totalDailyCars==923);
  beam(1667,1,1);beam(2167,1,1);beam(2936,0,1);beam(3096,0,0);
- assert(totalDailyCars==923); // Rebreak belongs to the same car.
+ assert(totalDailyCars==923); // The same A activation cannot be reused.
  // Two forward cars separated by a single clear millisecond.
  for(unsigned t : {3100U,4001U}){
    beam(t,1,0);beam(t+100,1,1);beam(t+650,0,1);beam(t+900,0,0);
@@ -168,6 +169,15 @@ int main(){
  // A valid isolated A followed by a reverse crossing outside the window.
  beam(5000,1,0);beam(5461,0,0);beam(5562,0,1);beam(5762,1,1);
  beam(6500,1,0);beam(6700,0,0);assert(totalDailyCars==925 && !passage.qualified);
+ // X occupies B while Y waits on A. Count X at 9100, Y at 9500.
+ // Only 400 ms pass between B releases. Y has held A since 8200.
+ beam(7000,1,0);beam(7250,1,1);beam(7800,0,1);beam(8200,1,1);
+ assert(totalDailyCars==925 && passage.qualified);
+ beam(9100,1,0);assert(totalDailyCars==926 && passage.rearmOnA());
+ beam(9200,1,1);assert(passage.qualified && totalDailyCars==926);
+ beam(9400,0,1);beam(9500,0,0);assert(totalDailyCars==927);
+ assert(passage.fromQueuedA && clearBeforePassage==0 && timeToPassMS==1300 && abFollow_ms==1000);
+ assert(disk.find("A_RETRIGGER_THEN_B")!=std::string::npos);
  int baseline=totalDailyCars;
  sample(1,0,3400000);sample(1,1,3400200);sample(0,1,3400400);sample(0,0,3400600);
  assert(totalDailyCars==baseline+1);

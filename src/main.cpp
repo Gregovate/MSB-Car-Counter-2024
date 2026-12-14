@@ -9,6 +9,12 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 2026.12.14.2 — Time a fresh A trip while the prior car is still on B.
+ *                Each car needs its own A start and qualified B release.
+ *                Recheck GPIO33/32 against the captured pair for both readers.
+ *                Keep the existing Home Assistant timing settings.
+ * 2026.12.14.1 — Local build. Report raw Car beam changes with timestamps,
+ *                sequence and resynchronization evidence. Detector and arch unchanged.
  * 2026.12.12.2 — Automatically clear a missed close after the log, hourly counts,
  *                reports and checkpoints match flash. Keep write failures on hold.
  * 2026.12.12.1 — Preserve the previous day's verified summaries when new settings arrive
@@ -190,7 +196,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "2026.12.12.2";
+const char FWVersion[] = "2026.12.14.2";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"
@@ -278,9 +284,8 @@ void setup() {
     publishMQTT(MQTT_PUB_ALARM, "CLEAR", true);
     carStuckAlarmActive = false;
 
-    // After MQTT connect on Car Counter: publish current beam states as retained
-    publishMQTT(MQTT_PUB_BEAM_A_STATE, String(stableFirstBeamState), true);
-    publishMQTT(MQTT_PUB_BEAM_B_STATE , String(stableSecondBeamState), true);
+    // The MQTT session publishes both GPIOs from a fresh read after connect.
+    // Do not queue the detector's boot defaults as physical sensor levels.
 
     // After initial retained publishes:
     publishTimingConfig();

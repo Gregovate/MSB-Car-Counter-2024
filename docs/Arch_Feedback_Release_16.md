@@ -1,5 +1,7 @@
 # Car .16 — restore camera-visible count feedback
 
+Historical release. Car [2026.12.14.2](incident-2026-12-13-rearm.md) retains the next vehicle's A start time while the first vehicle still occupies B.
+
 Greg confirmed the required visual contract: red means a qualified vehicle is
 actively in progress; green means its dated count increment succeeded.
 

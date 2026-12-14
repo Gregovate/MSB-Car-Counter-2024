@@ -1,6 +1,8 @@
 # Car .15 — passage qualification and optional HA diagnostics
 
-## Current firmware 26.11.29.1
+Car [2026.12.14.2](incident-2026-12-13-rearm.md) supersedes the both-clear rearming rule below for qualified forward passages.
+
+## Historical firmware 26.11.29.1
 
 Normal forward traffic uses the original A trip as the timing reference.
 An early B clear while A stays blocked preserves that timer. Qualification
