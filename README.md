@@ -1,16 +1,14 @@
 # MSB Car Counter 2024 Documentation
 
-**Car 2026.12.14.2** starts each vehicle's timer on A. When A clears and the next vehicle blocks A while the first still occupies B, Car keeps that new start time. Each vehicle needs its own B block and qualified release. There is no need for both beams to be clear together between vehicles. A single uninterrupted A block cannot count twice.
+**Car 2026.12.14.3** reads A and B directly in the live task. When X is on B and Y trips A a second time, Y's timer starts at that A trip. Counting X preserves Y's elapsed time. Each vehicle needs its own qualified B release. The Car delay remains 950 ms by default.
 
-Gate 2026.12.14.1 uses this [same detector](docs/Shared_Counter_Firmware.md#shared-vehicle-detector) with its own delay for faster exits. The parity checks and documentation require no Car rebuild.
-
-The counter checks both GPIOs directly and reports captured changes on the existing beam topics with timestamps in `Sensors/beamRaw`. A trailer that interrupts both beams twice can still register twice. See the [December 13 evidence, limitations and regression tests](docs/incident-2026-12-13-rearm.md). The recording schedule, detection settings and storage rules are unchanged.
+The 2025 high-level check also handles a second B cycle when no stable A gap was sampled. A trailer or repeated B interruption can therefore produce an extra count. [December 14 timing, replay results and limitations](docs/incident-2026-12-14-car.md) supersedes the earlier detector parity description for Car. Gate is unchanged. The interrupt capture still feeds raw MQTT telemetry. The operating schedule and storage policy are unchanged.
 
 Firmware **2026.12.12.2** automatically clears an unconfirmed close when the saved files match flash. The counter frees verified journal space overnight and keeps a restart checkpoint. See [automatic cleanup and daily backups](docs/NightlyJournal.md) and the [rollover checks](docs/OPERATING_CONTRACT.md#verify-the-day-that-closed-202612121).
 
 Use `YYYY.MM.DD.revision` for `FWVersion` in [src/main.cpp](src/main.cpp). Start at 1 on each local release date and increment for each distinct build released that day. Reflashing the same binary keeps its version. Describe changes in the changelog at the top of that file.
 
-Reverse and single-beam passages leave the idle arch pattern running. Daytime passages advance live daily and hourly MQTT counts and exercise detector feedback. HA-controlled daily resets and official show recording retain their separate windows. This counter downloads `EnterShowSummary.csv` and `EnterShowSummaryBuckets.csv`. Existing HTTP and SD paths are unchanged. The occupancy viewer explains how individual timestamped passages determine the hourly peak and identifies the counter reporting an archive error. File manager and report controls use Car red or Gate blue. Both report downloads and their HTML/print views convert existing legacy season rows on read. The original files remain available in the season folder.
+A alone or B alone cannot count a vehicle. Daytime passages advance live daily and hourly MQTT counts and exercise detector feedback. HA-controlled daily resets and official show recording retain their separate windows. This counter downloads `EnterShowSummary.csv` and `EnterShowSummaryBuckets.csv`. Existing HTTP and SD paths are unchanged. The occupancy viewer explains how individual timestamped passages determine the hourly peak and identifies the counter reporting an archive error. File manager and report controls use Car red or Gate blue. Both report downloads and their HTML/print views convert existing legacy season rows on read. The original files remain available in the season folder.
 
 **November 25 release history.** The paired release **26.11.25.1** changed only the embedded version. The preceding Car .32 and Gate .25 builds were reported installed.
 

@@ -9,6 +9,9 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 2026.12.14.3 — Restore 2025 GPIO level polling. Keep a second A trip timed
+ *                while X is on B. Test A after every qualified B release. Keep
+ *                raw edge reports independent and defer accounting I/O.
  * 2026.12.14.2 — Time a fresh A trip while the prior car is still on B.
  *                Each car needs its own A start and qualified B release.
  *                Recheck GPIO33/32 against the captured pair for both readers.
@@ -196,7 +199,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "2026.12.14.2";
+const char FWVersion[] = "2026.12.14.3";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"

@@ -72,6 +72,9 @@ int gpio_install_isr_service(int){return 0;}
 int gpio_set_intr_type(int,int){return 0;}
 int gpio_isr_handler_add(int,void(*)(void*),void*){return 0;}
 struct {uint32_t in=0;struct{uint32_t val=0;}in1;}GPIO;
+constexpr int firstBeamPin=33,secondBeamPin=32;
+int digitalRead(int pin){return (GPIO.in1.val>>(pin-32))&1u;}
+void clearCountEventTime();
 int64_t esp_timer_get_time(){return uint64_t(ticks)*1000;}
 struct DateTime {
  uint32_t epoch;explicit DateTime(uint32_t e=1795453200):epoch(e){}
@@ -87,7 +90,7 @@ void publishMQTT(const char*,const String&,bool){}
 void resetBeamDetectorAfterLoss(){}
 #include "traffic/BeamCapture.h"
 unsigned long liveCountWindowMs(){return 86400000;}
-void consumeLiveSample(uint32_t,bool,bool,const traffic::PassagePolicy& choice){
+void consumeLiveSample(uint32_t,bool,bool,const traffic::CarDetector& choice){
  if(choice.finished && choice.accepted){++totalDailyCars;settleLiveDisplay();}
 }
 '''
@@ -114,73 +117,60 @@ class LivePassageTest(unittest.TestCase):
             (p / 'test.cpp').write_text('#include "' + str(ROOT / 'src/services/BeamCapture.cpp') + '"\n#include "' + str(ROOT / 'src/services/LivePassage.cpp') + '"\n' + r'''
 int main(){
  initializeBeamCapture(33,32);
- startLivePassages(traffic::PassagePolicy{});
+ startLivePassages({},{});
  publishCurrentBeamLevels(true);
+ // Run the fast loop at 1 ms. Accounting deliberately makes no progress
+ // during these passes. The arch and display must still operate in order.
  auto poll=[&](uint32_t at,bool a,bool b){
-   ticks=at;
-   uint32_t bits=(a?2:0)|(b?1:0);
-   if(bits!=GPIO.in1.val){GPIO.in1.val=bits;captureEdge(nullptr);}
-   servicePresentationCapture(50,liveSample);
-   presentCurrentPassage();
+   while(ticks<at){
+     pollCarPins();presentCurrentPassage();
+     ++ticks;
+   }
+   unsigned levels=unsigned(a)*2+unsigned(b);
+   if(levels!=GPIO.in1.val){GPIO.in1.val=levels;captureEdge(nullptr);}
+ };
+ auto settle=[&](uint32_t at){
+   poll(at,GPIO.in1.val&2,GPIO.in1.val&1);
  };
 #ifdef STALL_PROBE
- // Continue feeding qualified passages with the accounting consumer stopped.
- // Only the producer runs. A blocking send must fail this acceptance probe.
- poll(100,false,false);
  for(unsigned n=0;n<100;++n){
    const unsigned at=1000+SPACING*n;
-   poll(at,true,false);poll(at+51,true,false);
-   poll(at+220,true,true);poll(at+271,true,true);poll(at+560,true,true);
-   poll(at+900,false,true);poll(at+951,false,true);
-   poll(at+1200,false,false);poll(at+1251,false,false);
+   poll(at,true,false);poll(at+220,true,true);
+   poll(at+900,false,true);poll(at+1200,false,false);
+   settle(at+1260);
    assert(shown==int(118+n) && totalDailyCars==117);
  }
- assert(shown==217);
  drainLivePassages();assert(totalDailyCars==217 && liveDisplayCount(totalDailyCars)==217);
  assert(beamCaptureDropped()==0);
- // Settings received while accounting is held apply to both cursors in order.
- const unsigned base=ticks+2000;
- captureWaitSetting(2000);
- poll(base,true,false);poll(base+210,true,true);poll(base+900,false,true);poll(base+1200,false,false);poll(base+1260,false,false);
- captureWaitSetting(500);
- poll(base+3000,true,false);poll(base+3210,true,true);poll(base+3900,false,true);poll(base+4200,false,false);poll(base+4260,false,false);
+ unsigned base=ticks+2000;
+ syncLiveDetectorSettings(2000,60000);
+ poll(base,true,false);poll(base+210,true,true);poll(base+900,false,true);poll(base+1200,false,false);settle(base+1300);
+ syncLiveDetectorSettings(500,60000);
+ poll(base+3000,true,false);poll(base+3210,true,true);poll(base+3900,false,true);poll(base+4200,false,false);settle(base+4300);
  drainLivePassages();assert(totalDailyCars==218 && shown==218);
 #else
- // Raw A->B 229 ms; A->B-clear 1626 ms (the camera's 117->118 car).
- // Foreground consumption is stopped throughout both crossings.
- poll(100,false,false);poll(1000,true,false);poll(1051,true,false);
- poll(1229,true,true);poll(1280,true,true);poll(1550,true,true);assert(!pins[0]);
- poll(1551,true,true);assert(pins[0] && !pins[1] && shown==117);
- poll(1800,false,true);poll(1851,false,true);assert(pins[0]);
- poll(2626,false,false);poll(2676,false,false);assert(pins[0]);
- poll(2677,false,false);assert(!pins[0] && pins[1] && shown==118 && frames==1);
- // A has satisfied the delay before B. No extra hold starts at B.
- poll(4000,true,false);poll(4051,true,false);poll(5000,true,true);
- poll(5051,true,true);assert(pins[0] && !pins[1]);
- poll(5100,false,true);poll(5151,false,true);poll(3700000,false,true);
- assert(pins[0] && shown==118);
- poll(3700300,false,false);poll(3700351,false,false);
+ poll(1000,true,false);poll(1229,true,true);settle(1550);assert(!pins[0]);
+ settle(1551);assert(pins[0] && !pins[1] && shown==117);
+ poll(1800,false,true);poll(2626,false,false);settle(2677);
+ assert(pins[0] && shown==117); // CAR_DETECTED is the next scan
+ settle(2678);assert(!pins[0] && pins[1] && shown==118 && frames==1);
+ poll(4000,true,false);poll(5000,true,true);settle(5051);
+ assert(pins[0] && !pins[1]);
+ poll(5100,false,true);settle(75000);assert(pins[0] && shown==118);
+ poll(75100,false,false);settle(75152);
  assert(pins[1] && !pins[0] && shown==119 && frames==2 && totalDailyCars==117);
  int before=writes;drainLivePassages();presentCurrentPassage();
- // The independent GPIO cursor preserves both complete crossings. No
- // archived detector events are replayed on the physical arch or OLED.
  for(int i=0;i<8;++i)publishCurrentBeamLevels(false);
  assert((mqtt_client.reports==std::vector<int>{0,2,1,3,0,2,1,3,0,2}));
  assert(totalDailyCars==119 && liveDisplayCount(totalDailyCars)==119 && writes==before && frames==2);
- // A reverse crossing leaves both the live and dated totals alone.
- poll(3800000,false,true);poll(3800051,false,true);poll(3800200,true,true);
- poll(3800251,true,true);poll(3801000,false,false);poll(3801051,false,false);
- drainLivePassages();
- for(int i=0;i<3;++i)publishCurrentBeamLevels(false);
+ // B alone will never count. Even a long B blockage cannot start an A timer.
+ poll(76000,false,true);poll(78000,false,false);settle(78100);drainLivePassages();publishCurrentBeamLevels(false);
  assert(shown==119 && totalDailyCars==119 && writes==before);
- poll(3810000,true,false);poll(3810051,true,false);
- publishCurrentBeamLevels(false);
+ poll(79000,true,false);publishCurrentBeamLevels(false);
  assert(mqtt_client.reports.back()==1);
- poll(3810200,false,false);poll(3810251,false,false);
- publishCurrentBeamLevels(false);
+ poll(79200,false,false);settle(79300);publishCurrentBeamLevels(false);
  assert(mqtt_client.reports.back()==0);
 #endif
-
 }
 ''')
             exe = p / 'test'

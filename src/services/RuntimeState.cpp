@@ -1,7 +1,7 @@
 #include "traffic/RuntimeState.h"
 
 // Single instances retain the original initialization values and ordering.
-unsigned int waitDuration = 950; // minimum millis for secondBeam to be broken needed to detect a car
+unsigned int waitDuration = 950; // ms from the debounced A trip. B must be blocked to qualify.
 const int showStartMinDefault = 17*60; // default 5:00 pm
 const int showEndMinDefault = 21*60 + 10; // default 9:10 pm
 unsigned long lastSdCheck = 0; // GAL 25-11-23: last SD health check time

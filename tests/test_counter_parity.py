@@ -1,7 +1,7 @@
-"""Run identical physical traces and B-release oracles on both production paths.
+"""Car physical input tests. These were shared with Gate through Car .2.
 
-Only the pin mapping, presentation task and persistence stub differ. Shared
-file verification pins this test even when the other checkout is absent.
+Car now reads pins directly. Keep the original congestion and fault traces
+while testing 2025 timing separately from the Gate policy.
 """
 from pathlib import Path
 import subprocess
@@ -9,55 +9,38 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-GATE = (ROOT / 'include/traffic/MagneticDiagnostics.h').exists()
-
-if GATE:
-    if __package__:
-        from .test_gate_passages import HOST_STUBS, gate_source
-    else:
-        from test_gate_passages import HOST_STUBS, gate_source
+if __package__:
+    from .test_live_passage import HOST_STUBS
 else:
-    if __package__:
-        from .test_live_passage import HOST_STUBS
-    else:
-        from test_live_passage import HOST_STUBS
+    from test_live_passage import HOST_STUBS
 
 
 HARNESS = r"""
-#ifdef TEST_GATE
-void beginCounter(unsigned wait) {
-    initializeBeamCapture(32,33);
-    applyOperatingDetector(60000,wait);
-    startPresentationReader(carDetectMS);
-}
-void setDelay(unsigned wait){applyOperatingDetector(60000,wait);}
-void drain(){detectCar();}
-unsigned bits(bool a,bool b){return unsigned(a)+2U*b;}
-#else
 void beginCounter(unsigned wait) {
     waitDuration=wait;
     initializeBeamCapture(33,32);
-    startLivePassages(traffic::PassagePolicy{});
+    startLivePassages({},{});
 }
 void setDelay(unsigned wait){syncLiveDetectorSettings(wait,60000);}
-void drain(){
-    servicePresentationCapture(50,liveSample);
-    presentCurrentPassage();
-    drainLivePassages();
+void drain(){drainLivePassages();}
+void advance(uint32_t at,bool service){
+    while(ticks<at){
+        pollCarPins();
+        presentCurrentPassage();
+        servicePresentationCapture(50,[](uint32_t,bool,bool){});
+        if(service)drain();
+        ++ticks;
+    }
 }
-unsigned bits(bool a,bool b){return 2U*a+unsigned(b);}
-#endif
-
 void edge(uint32_t at,bool a,bool b,bool irq=true,bool service=true){
-    ticks=at;
-    uint32_t levels=bits(a,b);
+    advance(at,service);
+    const uint32_t levels=2U*a+b;
     if(GPIO.in1.val!=levels){
         GPIO.in1.val=levels;
         if(irq) captureEdge(nullptr);
     }
-    if(service) drain();
 }
-void after(uint32_t at){ticks=at;drain();}
+void after(uint32_t at){advance(at,true);drain();}
 
 int main(int argc,char**argv){
     assert(argc==2);
@@ -104,14 +87,14 @@ int main(int argc,char**argv){
     if(wait<850) expected.push_back(t+901);
     assert(countedAt==expected);
     t+=2000;
-    // A single uninterrupted A cannot be spent twice across two B cycles.
+    // Legacy level sampling can count two distinct B cycles with A held.
     edge(t,true,false);edge(t+200,true,true);edge(t+1700,true,false);
     edge(t+2300,true,true);edge(t+3700,false,true);edge(t+4000,false,false);
-    after(t+4060);expected.push_back(t+1751);assert(countedAt==expected);
+    after(t+4060);expected.push_back(t+1751);expected.push_back(t+4051);assert(countedAt==expected);
     t+=5000;
-    // A reverse pass cannot contribute an exit or entry.
+    // 2025 did not veto a B-first approach followed by a sustained A/B overlap.
     edge(t,false,true);edge(t+500,true,true);edge(t+1700,true,false);
-    edge(t+2000,false,false);after(t+2060);assert(countedAt==expected);
+    edge(t+2000,false,false);after(t+2060);expected.push_back(t+1751);assert(countedAt==expected);
     t+=3000;
     // B must still be blocked when the A timer expires. A B clear exactly
     // at the deadline fails. The next millisecond succeeds.
@@ -123,9 +106,9 @@ int main(int argc,char**argv){
         t+=2000;
     }
     // Change settings after X starts but before Y's A. Deliver the whole
-    // trace in one batch. Y keeps its own longer delay and is rejected.
+    // trace in one batch. X keeps its delay. Y alone gets the new delay.
     edge(t,true,false,true,false);edge(t+200,true,true,true,false);
-    ticks=t+400;setDelay(3000);
+    advance(t+400,false);setDelay(3000);
     edge(t+1200,false,true,true,false);edge(t+1500,true,true,true,false);
     edge(t+1800,true,false,true,false);edge(t+2200,true,true,true,false);
     edge(t+3300,false,true,true,false);edge(t+3500,false,false,true,false);
@@ -139,13 +122,13 @@ int main(int argc,char**argv){
     assert((mqtt_client.reports==std::vector<int>{1,0}));
     assert(countedAt==expected);
 
-    // Deliberately lose a partial crossing. Keep the current B occupied
-    // throughout the overrun. No old A may reappear when that B clears.
+    // A raw telemetry overflow cannot reset an independently polled car.
+    // Generate duplicate interrupts between scans with no change in level.
     t+=3000;setDelay(wait);
     edge(t,true,false);edge(t+400,true,true);after(t+1500);
-    for(unsigned i=0;i<2100;++i) edge(t+1600+i,(i&1)!=0,true,true,false);
+    for(unsigned i=0;i<2100;++i) captureEdge(nullptr);
     after(t+3800);assert(beamCaptureDropped()>0);
-    edge(t+4000,false,false);after(t+4100);assert(countedAt==expected);
+    edge(t+4000,false,false);after(t+4100);expected.push_back(t+4051);assert(countedAt==expected);
     // After a known clear lane, the next complete crossing must count once.
     edge(t+4500,true,false);edge(t+4900,true,true);
     edge(t+5600,false,true);edge(t+5800,false,false);after(t+5900);
@@ -159,7 +142,7 @@ class CounterParity(unittest.TestCase):
     def test_firmware_matches_simulated_wiring_and_timers(self):
         config = (ROOT / 'include/traffic/DeviceConfig.h').read_text(encoding='utf-8')
         runtime = (ROOT / 'src/services/RuntimeState.cpp').read_text(encoding='utf-8')
-        pins = [('beamAPin', 32), ('beamBPin', 33)] if GATE else [
+        pins = [
             ('firstBeamPin', 33), ('secondBeamPin', 32)]
         for name, pin in pins:
             self.assertRegex(config, rf'#define {name} {pin}\b')
@@ -170,14 +153,11 @@ class CounterParity(unittest.TestCase):
         services = ROOT / 'src/services'
         header = HOST_STUBS
         program = '#include "' + (services / 'BeamCapture.cpp').as_posix() + '"\n'
-        if GATE:
-            program += '#define TEST_GATE\n' + gate_source()
-        else:
-            # Record the timestamp supplied to Car's existing accounting hook.
-            header = header.replace('void consumeLiveSample(uint32_t,',
-                                    'std::vector<uint32_t> countedAt;\nvoid consumeLiveSample(uint32_t at,')
-            header = header.replace('++totalDailyCars;', 'countedAt.push_back(at);++totalDailyCars;')
-            program += '#include "' + (services / 'LivePassage.cpp').as_posix() + '"\n'
+        # Record the timestamp supplied to Car's existing accounting hook.
+        header = header.replace('void consumeLiveSample(uint32_t,',
+                                'std::vector<uint32_t> countedAt;\nvoid consumeLiveSample(uint32_t at,')
+        header = header.replace('++totalDailyCars;', 'countedAt.push_back(at);++totalDailyCars;')
+        program += '#include "' + (services / 'LivePassage.cpp').as_posix() + '"\n'
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
             for folder in ('traffic', 'driver', 'soc'):
@@ -187,9 +167,9 @@ class CounterParity(unittest.TestCase):
                 (p / stub).touch()
             (p / 'traffic/Firmware.h').write_text(header, encoding='utf-8')
             exe = str(p / 'passages.exe')
-            subprocess.run(['g++', '-std=c++17', '-Wall', '-Wextra', '-Werror',
+            subprocess.run(['g++', '-O2', '-std=c++17', '-Wall', '-Wextra', '-Werror',
                             '-I', str(p), '-I', str(ROOT/'include'), '-x', 'c++',
                             '-', '-o', exe], input=program + HARNESS, text=True, check=True)
             for wait in (500, 750, 925, 950, 1000):
                 with self.subTest(delay=wait):
-                    subprocess.run([exe, str(wait)], check=True)
+                    subprocess.run([exe, str(wait)], check=True, timeout=15)

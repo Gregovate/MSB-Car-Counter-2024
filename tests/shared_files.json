@@ -122,6 +122,5 @@
   "tests/test_beam_capture_runtime.py": "8ea45c96f647994f551eb9718a2429bbee84a20959df9c0c3c86d858c209ae8e",
   "tests/passage_policy_test.cpp": "c122aabdf3f88afadc738d5ab5cb79aba3b73ac31b98483f1338de7f5f2ea9a0",
   "tests/test_passage.py": "059b1ec452b349549417428eb8d0ebb50932739437789850857ec9d2205b921e",
-  "tests/test_counter_parity.py": "bc266b6739fe80684dc4705f64e8297b8210119a5903adaa4ae19d311faa7e20",
   "tests/test_capture_iram.py": "ae56a123e3fa27024a9d05604b01d3300e9ca6110cd71e21d38814632327ce31"
 }

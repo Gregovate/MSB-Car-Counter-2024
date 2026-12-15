@@ -1,6 +1,5 @@
 #include "traffic/Firmware.h"
 #include "traffic/LivePassage.h"
-#include "traffic/PassagePolicy.h"
 
 // Extracted from the production baseline; behavior fixes are separate changes.
 void countTheCar() {
@@ -104,7 +103,8 @@ void countTheCar() {
 }
 
 namespace {
-traffic::PassagePolicy passage;
+traffic::CarDetector passage;
+traffic::CarPins initialPins;
 bool passageDebug=false;
 uint32_t passageSequence=0;
 int passageCountBefore=0;
@@ -113,7 +113,7 @@ bool passageAlarmReported=false;
 
 uint32_t failedPassageSaves=0;
 
-// Use the time of the captured edge even when the foreground drains it later.
+// Use the time of the observed scan even when the foreground drains it later.
 String passageTimestamp() {
     if (!countEventClockValid()) return "clock-unavailable";
     const DateTime t = countEventTime();
@@ -211,34 +211,48 @@ bool handlePassageDebugCommand(const char* topic,const char* message) {
 namespace {uint32_t bothClearAt=0,clearBeforePassage=0;bool wasBothClear=false;}
 void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     setCountEventMillis(now);
+    const bool previouslyClear=wasBothClear;
     if(!rawA && !rawB && !wasBothClear)bothClearAt=now;
     wasBothClear=!rawA && !rawB;
     stableFirstBeamState=rawA;stableSecondBeamState=rawB;
     firstBeamState=stableFirstBeamState;secondBeamState=stableSecondBeamState;
-    if(!livePassagesEnabled()) passage.update(firstBeamState,secondBeamState,now,minActivationDuration,waitDuration);
+    if(!livePassagesEnabled()) {
+        const bool red=passage.qualified;
+        passage.update(firstBeamState,secondBeamState,now,minActivationDuration,waitDuration);
+        // A failed worker launch leaves the foreground responsible for the
+        // physical lamps as well. Never drive outputs during early setup.
+        if(livePassageStartFailed() && (red!=passage.qualified || passage.started)){
+            stopIdleArchPattern();
+            digitalWrite(greenArchPin,passage.qualified?LOW:HIGH);
+            digitalWrite(redArchPin,passage.qualified?HIGH:LOW);
+        }
+    }
     if(passage.started) {
         // With A occupied at the preceding B release there was no all-clear
         // interval. The previous car's idle time must not leak into this row.
-        clearBeforePassage=passage.fromQueuedA ? 0 : now-bothClearAt;
+        clearBeforePassage=previouslyClear ? now-bothClearAt : 0;
         ++passageSequence;passageCountBefore=totalDailyCars;
-        if (!passage.resumedApproach) {
-            if(passageDebug && passage.fromQueuedA) setCountEventMillis(passage.start);
-            passageStartedLocal=passageDebug ? passageTimestamp() : String("");
-            if(passageDebug && passage.fromQueuedA) setCountEventMillis(now);
-        }
+        // A second A trip can predate the scan that finished X.
+        if(passageDebug) setCountEventMillis(passage.start);
+        passageStartedLocal=passageDebug ? passageTimestamp() : String("");
+        if(passageDebug) setCountEventMillis(now);
         passageAlarmReported=false;
         firstBeamTripTime=passage.start;
     }
     // Alarm reports a blocked passage but never resets it or counts it twice.
-    if(passage.active && !passage.completed && now-passage.start>=carCounterTimeout && !passageAlarmReported) {
+    if(passage.blocked(now,carCounterTimeout) && !carStuckAlarmActive && !passageAlarmReported) {
         passageAlarmReported=true;carStuckAlarmActive=true;
         publishMQTT(MQTT_PUB_ALARM,"ALARM_ENTER_STUCK",true);
-        reportPassage("BLOCKED",totalDailyCars);
+        if(passage.active()) reportPassage("BLOCKED",totalDailyCars);
+    }
+    if(!passage.active() && !passage.finished && !rawA && !rawB && carStuckAlarmActive){
+        passageAlarmReported=carStuckAlarmActive=false;
+        publishMQTT(MQTT_PUB_ALARM,"CLEAR",true);
     }
     if(passage.finished) {
         // Release the physical indication and redraw the count before alarm telemetry.
         const bool clearAlarm=carStuckAlarmActive;
-        carStuckAlarmActive=false;
+        passageAlarmReported=carStuckAlarmActive=false;
         if(passage.accepted) {
             abFollow_ms=passage.followMs;timeToPassMS=now-passage.start;
             timeBetweenCars_ms=now-lastCarDetectedMillis;
@@ -257,34 +271,41 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     }
     if(passage.finished) reportPassage("COMPLETE",totalDailyCars);
     // Compatibility state is observational; unqualified passages do not drive arches.
-    currentCarDetectState=passage.active ? (firstBeamState && secondBeamState ? BOTH_BEAMS_HIGH:FIRST_BEAM_HIGH):WAITING_FOR_CAR;
+    switch(passage.phase){
+    case traffic::CarDetector::Waiting: currentCarDetectState=WAITING_FOR_CAR; break;
+    case traffic::CarDetector::FirstHigh: currentCarDetectState=FIRST_BEAM_HIGH; break;
+    case traffic::CarDetector::BothHigh: currentCarDetectState=BOTH_BEAMS_HIGH; break;
+    case traffic::CarDetector::Detected: currentCarDetectState=CAR_DETECTED; break;
+    }
 }
 
-// A forward approach owns the arches from A until the passage ends.
-// Keep the accepted indication while a qualified vehicle is still on a beam.
-bool vehicleArchFeedbackActive() {
-    return passage.rearmOnA() ||
-           (passage.active && (passage.qualified || strcmp(passage.reason,"PENDING")==0));
-}
+bool vehicleArchFeedbackActive() {return passage.active();}
 
-void consumeLiveSample(uint32_t now,bool a,bool b,const traffic::PassagePolicy& decision) {
+void consumeLiveSample(uint32_t now,bool a,bool b,const traffic::CarDetector& decision) {
     passage=decision;
     processBeamSample(now,a,b);
 }
-void beginLiveDetection(){startLivePassages(passage);}
+void beginLiveDetection(){startLivePassages(passage,initialPins);}
 void detectCar(){
     if(livePassagesEnabled()) drainLivePassages();
     else {
-        serviceBeamCapture(debounceDelay,processBeamSample);
-        publishCurrentBeamLevels(false); // Same raw reporting if the lamp task failed.
+        // Use the same level loop during setup or a failed worker launch.
+        const uint32_t at=millis();
+        const bool first=digitalRead(firstBeamPin);
+        const bool second=digitalRead(secondBeamPin);
+        initialPins.read(first,second,at,debounceDelay);
+        processBeamSample(at,initialPins.a,initialPins.b);
+        clearCountEventTime();
+        publishCurrentBeamLevels(false);
     }
 }
-void resetBeamDetectorAfterLoss(){passage=traffic::PassagePolicy{};}
+// Interrupt history is used only for raw telemetry on Car.
+void resetBeamDetectorAfterLoss(){}
 
 // Give a moving car priority until B clears. A stopped vehicle must still
 // allow the clock, broker and storage to run, so cap each priority interval.
 bool passageNeedsPromptService() {
     // Keep the foreground MQTT owner available as well as the lamp task.
     // A parked vehicle releases this priority after the original three-second bound.
-    return passage.active && !passage.completed && millis()-passage.start < 3000UL;
+    return passage.active() && millis()-passage.start < 3000UL;
 }

@@ -42,7 +42,7 @@ int main(){
     assert(values.back()==0 && head==3 && (edges[2].levels & readback));
     send();
     assert(frames.size()==2);
-    startLivePassages(traffic::PassagePolicy{});
+    startLivePassages({},{});
     // A 12 ms pulse must survive MQTT delay and remain invisible to the
     // 50 ms detector. An unchanged sample and a settings record emit nothing.
     edgeAt(1000,2);
@@ -50,14 +50,14 @@ int main(){
     captureWaitSetting(925);
     edgeAt(1012,0);
     ticks=3200;
-    servicePresentationCapture(50, liveSample);
+    pollCarPins();
     presentCurrentPassage();
     drainLivePassages();
     contains("\"seq\":3,\"uptimeUs\":1000000,\"a\":1,\"b\":0");
     send(3);
     contains("\"seq\":4,\"uptimeUs\":1012000,\"a\":0,\"b\":0");
     assert((values==std::vector<int>{1,2,0,1,0}));
-    assert(!live.active && !dated.active && totalDailyCars==117 && writes==0);
+    assert(!live.active() && !dated.active() && totalDailyCars==117 && writes==0);
 
     // A simultaneous pair is a single captured sample. Fail B, then fail
     // metadata. Do not write A twice, lose B, or overtake a retry.
@@ -93,13 +93,13 @@ int main(){
     send();contains("\"uptimeUs\":4294970000,");
     // Only the telemetry cursor lags by more than the ring capacity.
     // Keep the real detector readers current. Its separate health remains OK.
-    serviceBeamCapture(50,datedSample);
-    servicePresentationCapture(50,liveSample);
+    serviceBeamCapture(50,[](uint32_t,bool,bool){});
+    servicePresentationCapture(50,[](uint32_t,bool,bool){});
     const auto prior=beamCaptureDropped();
     for(unsigned i=0;i<2049;++i){
         edgeAt(4300000+i,(i&1)?0:2);
-        serviceBeamCapture(50,datedSample);
-        servicePresentationCapture(50,liveSample);
+        serviceBeamCapture(50,[](uint32_t,bool,bool){});
+        servicePresentationCapture(50,[](uint32_t,bool,bool){});
     }
     values.clear();
     send();

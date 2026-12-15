@@ -28,7 +28,7 @@ harness=r"""
 #include <iostream>
 int main(){
  initializeBeamCapture(33,32);
- startLivePassages(traffic::PassagePolicy{});
+ startLivePassages({},{});
  publishCurrentBeamLevels(true);
  unsigned at,beam,value,window=100;
  // Withhold publisher service in batches to exercise catch-up. Only

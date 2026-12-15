@@ -7,19 +7,31 @@ namespace {
 StaticSemaphore_t displayStorage;
 // Recursive because a foreground refresh can call liveDisplayCount under lock.
 SemaphoreHandle_t displayMutex=xSemaphoreCreateRecursiveMutexStatic(&displayStorage);
-traffic::PassagePolicy live, dated;
+traffic::CarDetector live, dated;
+traffic::CarPins pinsIn;
+std::atomic<unsigned> detectMs{950};
+
+// The existing fast task samples GPIO. The foreground consumes only stable
+// level changes, phase transitions and alarm deadlines, in their original
+// order. Each event carries the wait setting in force on that exact poll.
+// One writer and one reader. Never hold a display lock during handoff.
+struct Scan {uint32_t at; uint16_t wait; uint8_t levels; traffic::CarDetector::Phase phase;};
+constexpr unsigned scanCapacity=768;
+Scan scans[scanCapacity];
+std::atomic<unsigned> written{0},readCount{0};
 std::atomic<unsigned> alarmMs{60000};
 std::atomic<bool> enabled{false};
 unsigned debounceMs,minimumMs;
+unsigned writeSlot=0,readSlot=0;
 bool previousA=false,previousB=false,alarmSent=false,dispatching=false;
-bool datedA=false,datedB=false,datedAlarm=false;
-// Only unconfirmed OLED credits need storage. Each qualified vehicle requires
-// at least two raw transitions, so this covers the entire 2048-edge input ring.
-constexpr unsigned creditCapacity=1024;
+
+// A count takes at least four phase transitions. Include the one currently
+// being processed and an approach in progress when the worker was started.
+constexpr unsigned creditCapacity=scanCapacity/4+2;
 uint32_t creditAt[creditCapacity]{};
 unsigned firstCredit=0,credits=0;
-bool haveSettledTime=false,settling=false,applied=false,creditOverflow=false;
-uint32_t settledAt=0,settlingAt=0;
+bool settling=false,applied=false,creditOverflow=false;
+uint32_t settlingAt=0;
 
 enum Lamp { Keep, Approach, Red, Counted };
 Lamp nextLamp=Keep;
@@ -38,36 +50,49 @@ void refreshWindow() {
     windowStart=checked;windowLength=length;
 }
 
-void liveSample(uint32_t at,bool a,bool b) {
+void pollCarPins() {
+    const uint32_t at=millis();
+    const bool first=digitalRead(firstBeamPin);
+    const bool second=digitalRead(secondBeamPin);
+    pinsIn.read(first,second,at,debounceMs);
+    const bool a=pinsIn.a,b=pinsIn.b;
     const bool changed=a!=previousA || b!=previousB;
-    const bool alreadyRed=live.qualified && !live.completed;
-    live.update(a,b,at,minimumMs,capturedWaitSetting(true));
+    const auto prior=live.phase;
+    const bool hadB=live.sawB;
+    const unsigned wait=detectMs.load();
+    live.update(a,b,at,minimumMs,wait);
     previousA=a;previousB=b;
-    if(live.started)alarmSent=false;
-    const bool red=live.qualified && !live.completed;
-    const bool alarm=live.active && !live.completed && !alarmSent && at-live.start>=alarmMs.load();
+    if(live.started || (!live.active() && !b))alarmSent=false;
+    const bool alarm=!alarmSent && live.blocked(at,alarmMs.load());
     if(alarm) alarmSent=true;
-    if(!changed && !live.started && !live.finished && red==alreadyRed && !alarm)return;
+    if(!changed && prior==live.phase && hadB==live.sawB && !alarm)return;
 
-    const bool owns=live.rearmOnA() ||
-                    (live.active && (live.qualified || !strcmp(live.reason,"PENDING")));
-    setLiveIdleOwnership(owns || live.finished);
-    if(live.started && !live.fromQueuedA && a && !b && owns) nextLamp=Approach;
-    if(red && !alreadyRed) nextLamp=Red;
+    const unsigned pos=written.load(std::memory_order_relaxed);
+    // Apply backpressure only if the loop has fallen a full buffer behind.
+    // Loops delayed by SD or network work cannot overwrite an accepted car.
+    while(pos-readCount.load(std::memory_order_acquire)>=scanCapacity)vTaskDelay(1);
+    scans[writeSlot]={at,static_cast<uint16_t>(wait),static_cast<uint8_t>(a | (b<<1)),live.phase};
+    writeSlot=(writeSlot+1)%scanCapacity;
+
+    setLiveIdleOwnership(live.active() || live.finished);
+    if(live.started || (live.finished && !live.accepted)) nextLamp=Approach;
+    if(live.phase==traffic::CarDetector::BothHigh && prior!=live.phase)nextLamp=Red;
     if(live.finished && live.accepted) {
         CounterDisplayLock lock;
         lastFinishedAt=at;
+        nextLamp=Counted;
         if(uint32_t(at-windowStart)<windowLength) {
-            nextLamp=Counted;
-            const bool settled=haveSettledTime && uint32_t(settledAt-at)<4000000UL;
-            if(!settled && !creditOverflow) {
+            if(!creditOverflow) {
                 if(credits==creditCapacity) {creditOverflow=true;credits=0;}
                 else creditAt[(firstCredit+credits++)%creditCapacity]=at;
             }
             if(!creditOverflow)redrawCount=true;
         }
     }
-    if(live.finished) setLiveIdleOwnership(owns);
+    if(live.finished) setLiveIdleOwnership(false);
+    // Make the decision visible only after its display credit is in place.
+    // A previous count timestamp can wrap and cannot establish this ordering.
+    written.store(pos+1,std::memory_order_release);
 }
 // Only the current live state reaches the pins. Even if the task itself was
 // delayed, intermediate transitions from historical input never flash the lamps.
@@ -77,8 +102,7 @@ void presentCurrentPassage() {
         // A dated confirmation at reset may follow the next approach.
         // Update the number without overwriting that vehicle's red arch.
         redrawCount=true;
-        if((live.completed && live.accepted) || (live.fromQueuedA && !live.qualified))
-            nextLamp=Counted;
+        if(!live.active())nextLamp=Counted;
     }
     if(nextLamp==Keep && !redrawCount)return;
     if(nextLamp==Red) {
@@ -100,8 +124,11 @@ void presentCurrentPassage() {
 }
 void liveTask(void*) {
     for(;;) {
-        servicePresentationCapture(debounceMs,liveSample);
+        pollCarPins();
         presentCurrentPassage();
+        // Service raw reporting, pin readbacks and max-gap diagnostics.
+        // The ISR history has no path into the detector or the lamps.
+        servicePresentationCapture(debounceMs,[](uint32_t,bool,bool){});
         vTaskDelay(1);
     }
 }
@@ -113,20 +140,20 @@ void unlockCounterDisplay(){xSemaphoreGiveRecursive(displayMutex);}
 int liveDisplayCount(int saved){CounterDisplayLock lock;return saved+int(credits);}
 void syncLiveDetectorSettings(unsigned wait,unsigned alarm){
     alarmMs.store(alarm);
-    if(enabled.load())captureWaitSetting(wait);
+    detectMs.store(wait);
 }
-void startLivePassages(const traffic::PassagePolicy& current) {
+void startLivePassages(const traffic::CarDetector& current,const traffic::CarPins& inputs) {
     static bool attempted=false;
     if(attempted)return;
     attempted=true;
     serviceIdleArchPattern(); // Start the idle clock before handing over both pins.
-    live=current;dated=current;
+    live=current;dated=current;pinsIn=inputs;
     startPresentationReader(waitDuration);
-    if(live.rearmOnA() || (live.active && (live.qualified || !strcmp(live.reason,"PENDING")))) {
+    if(live.active()) {
         setLiveIdleOwnership(true);
-        nextLamp=live.qualified && !live.completed ? Red : Approach;
+        nextLamp=live.qualified ? Red : Approach;
     }
-    previousA=datedA=stableFirstBeamState;previousB=datedB=stableSecondBeamState;
+    previousA=inputs.a;previousB=inputs.b;
     savedBase=totalDailyCars;refreshWindow();
     debounceMs=debounceDelay;minimumMs=minActivationDuration;
     syncLiveDetectorSettings(waitDuration,carCounterTimeout);
@@ -136,17 +163,10 @@ void startLivePassages(const traffic::PassagePolicy& current) {
         Serial.println("Live passage task allocation failed");
     }
 }
-void resetLivePassageAfterLoss() {
-    live=traffic::PassagePolicy{};nextLamp=Keep;
-    previousA=previousB=alarmSent=false;
-    setLiveIdleOwnership(false);
-}
-void resetAccountingPassageAfterLoss() {
-    dated=traffic::PassagePolicy{};datedA=datedB=datedAlarm=false;
-    // Recovery review is required after an actual raw input overflow.
-    CounterDisplayLock lock;
-    creditOverflow=true; credits=0;
-}
+// The shared raw telemetry service owns these callbacks. A telemetry
+// overflow must never discard or change an independently polled passage.
+void resetLivePassageAfterLoss() {}
+void resetAccountingPassageAfterLoss() {}
 namespace {
 void reconcileDisplay(bool accepted) {
     CounterDisplayLock lock;
@@ -156,26 +176,20 @@ void reconcileDisplay(bool accepted) {
         firstCredit=(firstCredit+1)%creditCapacity;
         --credits;
     }
-    // An overflow remains visible in capture health. Resume forecasts only
+    // Resume forecasts after a display backlog only
     // after both consumers meet at the same accepted crossing.
     if (creditOverflow && accepted && settlingAt==lastFinishedAt) {
         firstCredit=credits=0;
         creditOverflow=false;
     }
     savedBase=totalDailyCars;
-    settledAt=settlingAt;haveSettledTime=true;
     if(accepted && !credited) confirmedAt.store(settlingAt);
 }
-void datedSample(uint32_t at,bool a,bool b) {
-    const bool changed = a != datedA || b != datedB;
-    const bool wasQualified = dated.qualified && !dated.completed;
-    dated.update(a,b,at,minimumMs,capturedWaitSetting(false));
-    datedA=a;datedB=b;
-    if (dated.started) datedAlarm=false;
-    const bool alarm = dated.active && !dated.completed && !datedAlarm && at-dated.start>=alarmMs.load();
-    if (alarm) datedAlarm=true;
-    const bool qualified = dated.qualified && !dated.completed;
-    if (!changed && !dated.started && !dated.finished && qualified==wasQualified && !alarm) return;
+void datedSample(const Scan& sample) {
+    const uint32_t at=sample.at;
+    const bool a=sample.levels&1U,b=sample.levels&2U;
+    // Consume exactly the phase chosen by the pin loop. No second vote.
+    dated.observe(a,b,at,minimumMs,sample.wait,sample.phase);
     settling=dated.finished && dated.accepted;
     if(settling){settlingAt=at;applied=false;}
     consumeLiveSample(at,a,b,dated);
@@ -245,7 +259,17 @@ void drainLivePassages() {
         savedBase=totalDailyCars;
     }
     refreshWindow();
-    serviceBeamCapture(debounceMs,datedSample);
+    // Bound each pass to the batch already waiting. Use the recorded
+    // sample times for the RTC, even when this loop has been busy.
+    const unsigned end=written.load(std::memory_order_acquire);
+    unsigned pos=readCount.load(std::memory_order_relaxed);
+    while(pos!=end){
+        const Scan sample=scans[readSlot];
+        readSlot=(readSlot+1)%scanCapacity;
+        readCount.store(++pos,std::memory_order_release);
+        datedSample(sample);
+        clearCountEventTime();
+    }
     publishCurrentBeamLevels(false);
     dispatching=false;
 }
