@@ -95,7 +95,7 @@
   "tests/mqtt_broker_retry_test.cpp": "386015563c9dd9eb497eef1be67c42ab2025ee7ec77dbb5880f8a3c657a510ed",
   "tests/test_mqtt_broker_retry.py": "a387fbc90ef9324f349a207be4bbe2b1d9dc1e458cf11c46ac88383b674de5e3",
   "tests/counter_source_roles.json": "843157483c44a5322895aa930feccba6e4c0266f4704a808b59f893c1a5ce79c",
-  "docs/Shared_Counter_Firmware.md": "f35c1dea3138e4de86bc6cf785e344412025372e7c2853ee1287301e4eb99d30",
+  "docs/Shared_Counter_Firmware.md": "a73cf68b6ce4f428fc6e36c9931369fcd9dd6c3b002838e1e2e71bb059487a87",
   "src/services/CounterStatus.cpp": "cadaa62f400a54d368190dcd2b39334655308fc936942912d08a78d230a2c9d3",
   "include/traffic/CounterStatus.h": "96f5d0c269bce5527904e1d2f291302cc1354914cb9c3a7ce09836dd7a53dd4a",
   "src/services/CounterTelemetry.cpp": "bb7cbc73f1b6cfbd76e01b294eadc1b7424e09ca3829f902f05a9262c169681f",

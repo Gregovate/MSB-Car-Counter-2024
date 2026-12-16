@@ -32,6 +32,21 @@ The December 16 field sheet `Technical Details CC sensors.docx` identifies the B
 
 An [NPN receiver output sinks current](https://www.ia.omron.com/support/faq/answer/43/faq00379/). The selected output and the optocoupler circuit together determine the GPIO level. The sheet gives typical wire colors. The installed output lead and the ESP32-side bias circuit have yet to be verified. Keep the sensor supply on the field side of the optocoupler. With [plain INPUT](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/gpio.html#pinmode), the external circuit must establish stable levels in both states. The Car drawing shows GPIO33 at J3.1 and GPIO32 at J4.1. It flags the common return via J3.2, J4.2 and J13.1 for verification. Its pulldown note describes the earlier Car firmware.
 
+#### Mounting and timing
+
+On December 16 the operator confirmed that both installations put the two emitters on one side of the lane and the two receivers opposite. Both pairs transmit in the same direction at each location.
+
+| Location | A to B along the lane | Beam heights |
+| --- | --- | --- |
+| Car, Food Collection | 3 ft | Both at the same height |
+| Gate, Front Gate | 3 ft | One high and one low. Which is higher remains unconfirmed. |
+
+At a constant 5 mph the same leading edge travels 3 ft in about 409 ms. If Beam A stays blocked for 950 ms, the car travels about 7 ft during that interval. Both beams can therefore be blocked together for about 541 ms before the Car delay expires. The 950 ms setting measures continuous debounced A occupancy. It does not impose a minimum 950 ms A-to-B travel time. At Gate the two heights can intercept different parts of a vehicle, so a speed inferred from the delay alone is approximate.
+
+Vertical separation changes the distance from each optical axis to the other receiver. The actual lane width, beam spread, alignment and receiver acceptance angle are unknown. The 3 ft spacing alone cannot establish interference or justify moving the sensors.
+
+#### Check each beam in isolation
+
 Use an empty, controlled lane outside official counting. Watch live messages at `msb/traffic/CarCounter/Sensors/beamRaw` or `msb/traffic/GateCounter/Sensors/beamRaw`. Cover one receiver lens at a time with an opaque cap. Hold for several seconds, uncover and wait for both to clear before testing the other receiver. Neither isolated test should add a vehicle.
 
 | Condition | Expected `a` | Expected `b` |

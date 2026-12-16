@@ -27,6 +27,14 @@ Car debug covers entry 40 onward, starting at 17:09:54 local. The file contains 
 
 At 17:20:37 and 17:20:38, two A-only records show 857 ms and 204 ms. A rejected 187 ms A with B already high followed at 17:20:55. Entry 84 was then accepted with a separate 2,099 ms on A. At 17:23:09 an A-only interval of 719 ms preceded entry 96, which began with B already high and recorded 2,710 ms on A. The sequence can include real vehicles with interrupted beams. Rejecting ambiguous starts or short A intervals can lose real entries. The old summaries lack the individual edges required for a corrected replay.
 
+## Overlap and start order
+
+Both sites have 3 ft of horizontal separation along the lane. Car has equal beam heights. Gate has one high beam and one low beam. The [mounting and timing notes](Shared_Counter_Firmware.md#mounting-and-timing) explain the expected travel time.
+
+All 467 accepted debug records from entries 40 through 506 show some overlap. The median total overlap was 1,452 ms. Joining the December 15 records to `EnterLog.csv` by daily entry number gives a useful example at 19:10:22. Entry 365 recorded A first and B 409 ms later, consistent with 5 mph. A was blocked for 1,677 ms, including 1,268 ms with B also blocked. This is an ordered start with ordinary overlap.
+
+By contrast, entry 96 at 17:23:14 records `A_WITH_B` and 1 ms. All 11 such starts had that value. The old detector could begin tracking while B was already high and record B on the next poll. Those rows cannot establish simultaneous physical transitions or optical interference. Distinguish starts from overlap using live raw edges.
+
 ## White car near entry 38
 
 | Entry | Counter time | Total pass | A to B | Since prior count |
