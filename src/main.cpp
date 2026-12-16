@@ -9,6 +9,9 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 2026.12.16.1 — Require continuous debounced A, ordered B and a fresh A
+ *                per count. Reject split B cycles. Preserve queued vehicles,
+ *                report B separation and configure beam pulldowns once.
  * 2026.12.14.3 — Restore 2025 GPIO level polling. Keep a second A trip timed
  *                while X is on B. Test A after every qualified B release. Keep
  *                raw edge reports independent and defer accounting I/O.
@@ -199,7 +202,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "2026.12.14.3";
+const char FWVersion[] = "2026.12.16.1";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"
@@ -208,7 +211,9 @@ const char FWVersion[] = "2026.12.14.3";
 
 void setup() {
     Serial.begin(115200);
-    pinMode(firstBeamPin, INPUT_PULLDOWN);pinMode(secondBeamPin, INPUT_PULLDOWN);
+    // Car schematic specifies internal pulldowns. Set once before capture.
+    pinMode(firstBeamPin, INPUT_PULLDOWN);
+    pinMode(secondBeamPin, INPUT_PULLDOWN);
     initializeBeamCapture(firstBeamPin,secondBeamPin);
     initializeProductionSession();
     ElegantOTA.setAutoReboot(true);
@@ -293,9 +298,7 @@ void setup() {
     // After initial retained publishes:
     publishTimingConfig();
 
-    //Set Input Pins
-    pinMode(firstBeamPin, INPUT_PULLDOWN);
-    pinMode(secondBeamPin, INPUT_PULLDOWN);
+    // Initialize the arch outputs without reconfiguring the beam inputs.
     pinMode(redArchPin, OUTPUT);
     pinMode(greenArchPin, OUTPUT);
     digitalWrite(redArchPin, HIGH);

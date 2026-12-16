@@ -6,16 +6,21 @@ Both projects define the editable release value as `const char FWVersion[]` in `
 
 ## Shared vehicle detector
 
-Car `2026.12.14.2` and Gate `2026.12.14.1` use the same [passage state machine](../include/traffic/PassagePolicy.h). Copy that file unchanged in either direction. Keep it free of pin numbers, device conditionals, MQTT topics, arch outputs, recording windows and entry or exit accounting. Future detector changes must pass the same traces in both projects.
+### December 16 review
 
-### What counts as one vehicle
+Both projects retain the same capture and raw MQTT code. They use different paths to decide which passages count. Check the installed version and each device's applied delay before comparing them.
 
-1. After startup or lost capture history, observe a clear lane before arming. A forward approach starts with a new debounced A activation. Save the applied delay with that activation.
-2. With B blocked, qualify when the elapsed time from A reaches the configured delay, subject to a 100 ms minimum. A may have cleared. There is no second B hold timer. Only Car has an arch. A qualified crossing calls for red.
-3. Count once on the qualified B release. Car's count indication is green. Report time to pass from A to B release. If A stays blocked through two B cycles, only the first can count.
-4. If A clears and vehicle Y blocks A while X still blocks B, save Y's A time and delay. X finishes on its own B release. Y needs its own B block and release. No all-clear interval is required between X and Y. The magnetic input only records observations on Gate.
+| Behavior | Car 2026.12.16.1 candidate | Gate 2026.12.14.1 |
+| --- | --- | --- |
+| Beam A / B | GPIO 33 / 32, both `INPUT_PULLDOWN` | GPIO 32 / 33, both `INPUT` |
+| Decision | Polled `CarDetector` in `LivePassage.h` | `BeamTimeline` and `PassagePolicy.h` |
+| Timing | One continuous debounced A interval at the applied delay, with a 100 ms floor | Elapsed time from A, with a 100 ms floor. A can already be clear. |
+| Repeat B while A stays high | No new A, no second count | Rejects reuse of A |
+| Follower | Save the new A start while the lead vehicle occupies B. Require at least 100 ms of clear B after a qualified release. | Save the new A start and require a separate B cycle. |
 
-Both counters use a 50 ms debounce. The first stable sample is one millisecond beyond that interval. B must still be blocked at the qualification deadline. At a 950 ms setting, a debounced B release at 950 ms without earlier qualification fails, while one at 951 ms succeeds. A short gap after an A-only approach has the same 100 ms limit and additional overlap checks in both copies of `PassagePolicy`. A B-first reverse pass does not count.
+Both use 50 ms input debounce. B must be blocked at qualification. Only Car drives the arch. A qualified B release counts the passage. Raw beam topics can show transitions that disappear during debounce. A change in both dashboard icons on the same refresh does not establish simultaneous pin changes. The Car schematic calls for internal pulldowns. Verify the electrical output and the return path before changing either board's input mode.
+
+Car 2026.12.14.3 departed from the shared policy in Car 2026.12.14.2. It polled levels, reused a held A after a B release and could accept an approach with B already blocked. The December 16 candidate keeps polling and removes those two paths. The 2025 loop and December 14 simulations below are historical references.
 
 ### Separate entrance and exit delays
 
@@ -23,7 +28,7 @@ Drivers can leave faster than they enter. Apply each counter's own value from th
 
 The 2025 Car reference was 950 ms. December 13 SD settings recorded 925 ms for Car and 750 ms for Gate. Neither number establishes today's live setting. This change leaves the saved settings and HA helpers alone. Gate now measures its delay from A instead of starting a second timer after B arrives. Gate's former 150 ms floor becomes the same 100 ms floor as Car. It does not add 100 ms to the configured delay.
 
-For example, at 3 ft spacing, an A-to-B time of 175 ms corresponds to about 11.7 mph. If A clears at 675 ms and B clears at 850 ms, either counter accepts at 750 ms and rejects at 950 ms. A real vehicle that clears B before its deadline can still be missed. Review fast traffic against physical observations before choosing a new setpoint.
+For example, at 3 ft spacing, an A-to-B time of 175 ms corresponds to about 11.7 mph. If A clears at 675 ms and B clears at 850 ms, Gate can accept at 750 ms. The Car candidate rejects at 750 ms. Both reject at 950 ms. A real vehicle that clears B before its deadline can still be missed. Review fast traffic against physical observations before choosing a new setpoint.
 
 The December 13 Gate backup contained 822 consecutive exit numbers in `ExitLog.csv`. Seventeen rows had `AB_Follow_ms` of 204 ms or less. Exit 809 at 20:55:22 had the shortest recorded `TimeToPass_ms` at 991 ms. The old Gate detector could record 150 ms for an earlier B arrival because of its activation floor. These are measurements from accepted passes only. They cannot establish the fastest unrecorded passage or prove that a longer delay would work.
 
@@ -40,7 +45,7 @@ The November 22 [Gate rearm change](https://github.com/Gregovate/MSB-Gate-Counte
 
 The queue case reproduced a failure with zero capture drops. These synthetic results cannot establish how many exits were missed in service. A physical gap filtered by debounce cannot split two cars. A trailer presenting two full A/B sequences can still look like two vehicles.
 
-Run the peer command below and [the shared trace test](../tests/test_counter_parity.py) in both repositories. The peer check compares `PassagePolicy.h`, `BeamTimeline.h`, `BeamCapture.h` and `BeamCapture.cpp` byte for byte after normalizing Windows line endings. It also checks the complete raw GPIO publisher in Car's `LivePassage.cpp` against Gate's `VehicleDetector.cpp`. The test runs the production capture ring and detector with simulated GPIO and persistence callbacks at 500, 750, 925, 950 and 1,000 ms. It checks B-release timestamps, immediate and delayed service, a missed interrupt, fast passages, reverse motion, repeat B pulses, a settings change during a pair and capture overflow.
+Run the peer command below and [the device trace test](../tests/test_counter_parity.py) in both repositories. The peer check compares `PassagePolicy.h`, `BeamTimeline.h`, `BeamCapture.h` and `BeamCapture.cpp` byte for byte after normalizing Windows line endings. It also checks the complete raw GPIO publisher in Car's `LivePassage.cpp` against Gate's `VehicleDetector.cpp`. Each test is pinned in its own device manifest and runs the production capture ring and detector with simulated GPIO and persistence callbacks at 500, 750, 925, 950 and 1,000 ms. It checks B-release timestamps, immediate and delayed service, a missed interrupt, fast passages, reverse motion, repeat B pulses, a settings change during a pair and capture overflow.
 
 Car maps A/B to GPIO 33/32. Gate maps A/B to GPIO 32/33. Both read the pair directly when caught up and use interrupts to record edges between reads. Gate keeps its operating INPUT mode and configures the pins before enabling interrupts. Captured levels are reported before debounce. Car keeps `Sensors/beam1State` and `Sensors/beam2State`. Gate keeps `Sensors/beamAState` and `Sensors/beamBState`. Both publish `Sensors/beamRaw` with boot ID, sequence, capture time, levels, source, skipped slots and readbacks. Reconnect synchronizes the current pair. Raw reports can reveal a short transition that did not qualify. They cannot recover an entire unobserved pulse or guarantee MQTT delivery.
 

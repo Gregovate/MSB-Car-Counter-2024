@@ -2,49 +2,65 @@
 #include <stdint.h>
 
 namespace traffic {
-// Car level detector based on 5a01aec, src/main.cpp, detectCar(). One call is one
-// loop iteration. No remembered owner of A, direction veto or rearm delay.
-// Keep publishing, file I/O and OLED work out of the decision itself.
+// One count needs its own debounced A rise, a continuous A interval and
+// a subsequent B cycle. Only the pin task decides. The foreground mirrors
+// transitions for accounting without resampling GPIO or retiming a vehicle.
 struct CarDetector {
     enum Phase : uint8_t { Waiting, FirstHigh, BothHigh, Detected };
     Phase phase=Waiting;
     bool a=false,b=false,started=false,finished=false,accepted=false,qualified=false;
     bool sawB=false;
     uint32_t start=0,last=0,followMs=0,aMs=0,bMs=0,overlapMs=0,maxOverlap=0,overlapRun=0;
-    uint32_t bSince=0;
+    uint32_t aSince=0,bSince=0;
+    // A brief clear/rebreak on B can split a single vehicle even when A
+    // also flickered. Measure separation from the actual qualified release,
+    // before the display/accounting scan. Never delay that first count.
+    // Independent of the configurable A hold. This is a separation
+    // boundary for a second B cycle, not a delay on the first release.
+    static constexpr uint32_t minBClearMs=100;
+    bool checkBGap=false,splitB=false;
+    uint32_t releasedAt=0,bGapMs=0;
     // X can still occupy B after A clears and then rises for Y.
     // Keep Y's own clock without changing X's qualification or lamp.
     bool secondA=false;
     uint32_t secondAt=0;
-    unsigned secondWait=0;
+    unsigned secondWait=0,secondMinimum=0;
     unsigned beamMinimum=100,detectDelay=950;
     const char* reason="IDLE";
     const char* order="NONE";
 
     bool active() const {return phase!=Waiting;}
-    // A lone blocked B still needs its stuck-beam alarm. This clock is
-    // diagnostic only and never enters the qualification decision.
+    // A consumed HIGH can remain stuck indefinitely without a new approach.
     bool blocked(uint32_t now,unsigned timeout) const {
-        return active() ? now-start>=timeout : b && now-bSince>=timeout;
+        return (active() && now-start>=timeout) ||
+               (a && now-aSince>=timeout) || (b && now-bSince>=timeout);
     }
-    // The archived loop sampled the current levels even in CAR_DETECTED.
-    // The following WAITING_FOR_CAR iteration tests A again, including HIGH.
+
+    bool briefReturn(bool second,uint32_t now) const {
+        return second && !b && checkBGap && now-releasedAt<minBClearMs;
+    }
+
     void update(bool first,bool second,uint32_t now,unsigned minimum,unsigned wait) {
         Phase next=phase;
         switch(phase){
         case Waiting:
-            if(first) next=FirstHigh;
+            // A held across a count is spent. A queued rise belongs to the
+            // following vehicle, which still needs a distinct B interruption.
+            if(first && !second && (!a || secondA)) next=FirstHigh;
             break;
-        case FirstHigh:
-            // The two comparisons use elapsed time from A. There is
-            // no second timer on B and no required overlap duration.
-            if(second){
-                if(now-start>=beamMinimum && now-start>=detectDelay) next=BothHigh;
-            } else if(!first || (b && (secondA || !a))) {
-                // If X left too early, never credit its elapsed time to Y.
-                next=Waiting;
-            }
+        case FirstHigh: {
+            // The interval ending on this scan belongs to the PREVIOUS
+            // levels. A falling at exactly the limit is sufficient if B
+            // was already high. No time with A clear can qualify a passage.
+            const bool originalA=a && !secondA;
+            if(briefReturn(second,now)) next=Waiting;
+            else if(second && originalA && (first || b) &&
+                    now-start>=beamMinimum && now-start>=detectDelay) next=BothHigh;
+            // Keep a failed X until B releases so a real second A rise can
+            // queue Y. An early B pulse alone cannot consume a sustained A.
+            else if(!second && (!first || !originalA)) next=Waiting;
             break;
+        }
         case BothHigh:
             if(!second) next=Detected;
             break;
@@ -70,7 +86,19 @@ struct CarDetector {
                 if(overlapRun>maxOverlap) maxOverlap=overlapRun;
             } else overlapRun=0;
         }
-        if(second && !b) bSince=now;
+        if(first && !a) aSince=now;
+        if(second && !b) {
+            bSince=now;
+            if(phase==FirstHigh && !sawB) {
+                splitB=briefReturn(second,now);
+                bGapMs=checkBGap ? now-releasedAt : 0;
+            }
+            checkBGap=false;
+        }
+        if(phase==BothHigh && next==Detected) {
+            releasedAt=now;
+            checkBGap=true;
+        }
         if(!first) secondA=false;
         const bool finishingX=phase==Detected || (b && (phase==FirstHigh || phase==BothHigh));
         if(first && !a && finishingX){
@@ -79,18 +107,18 @@ struct CarDetector {
             secondA=true;
             secondAt=now;
             secondWait=wait;
+            secondMinimum=minimum;
         }
         a=first;b=second;
         if(phase==Waiting && next==FirstHigh){
-            // A real second trip keeps its time. If no A gap was sampled,
-            // use the original 2025 HIGH-level test and start a fresh timer.
+            // Snapshot timing at the actual rise, including a queued Y.
             start=secondA ? secondAt : now;
-            beamMinimum=minimum;
+            beamMinimum=secondA ? secondMinimum : minimum;
             detectDelay=secondA ? secondWait : wait;
             aMs=now-start;
             followMs=bMs=overlapMs=maxOverlap=overlapRun=0;
-            started=true;sawB=false;
-            order=secondA ? "A_RETRIGGER_THEN_B" : second ? "A_WITH_B" : "A_THEN_B";
+            started=true;sawB=false;splitB=false;bGapMs=0;
+            order=secondA ? "A_RETRIGGER_THEN_B" : "A_THEN_B";
             secondA=false;
             reason="PENDING";
         }
@@ -100,25 +128,32 @@ struct CarDetector {
         if(phase!=Waiting && next==Waiting){
             finished=true;
             accepted=phase==Detected;
-            reason=accepted?"ACCEPTED_FORWARD":sawB?"B_CLEAR_BEFORE_A_DELAY":"A_ONLY";
+            if(accepted) reason="ACCEPTED_FORWARD";
+            else if(splitB) reason="B_REBREAK_TOO_SOON";
+            else if(!sawB) reason="A_ONLY";
+            else if(now-start<detectDelay) reason="B_CLEAR_BEFORE_A_DELAY";
+            else if(aMs<detectDelay || aMs<beamMinimum) reason="A_CLEAR_BEFORE_DELAY";
+            else reason="NO_B_AT_QUALIFICATION";
         }
         phase=next;
         qualified=phase==BothHigh || phase==Detected;
     }
 };
 
-// Preserve the original last-matching-sample debounce per input. These
-// values belong to the polling task alone, never to an interrupt callback.
+// Measure debounce from the first observation of a changed level. Time
+// spent off the CPU before that sample is not evidence of a stable input.
 struct CarPins {
-    bool a=false,b=false;
-    uint32_t lastA=0,lastB=0;
-    static void sample(bool raw,bool& stable,uint32_t& last,uint32_t now,unsigned debounce){
-        if(raw==stable) last=now;
-        else if(now-last>debounce){stable=raw;last=now;}
+    bool a=false,b=false,pendingA=false,pendingB=false;
+    uint32_t sinceA=0,sinceB=0;
+    static void sample(bool raw,bool& stable,bool& pending,uint32_t& since,
+                       uint32_t now,unsigned debounce){
+        if(raw==stable){pending=false;return;}
+        if(!pending){pending=true;since=now;}
+        if(now-since>=debounce){stable=raw;pending=false;}
     }
     void read(bool first,bool second,uint32_t now,unsigned debounce){
-        sample(first,a,lastA,now,debounce);
-        sample(second,b,lastB,now,debounce);
+        sample(first,a,pendingA,sinceA,now,debounce);
+        sample(second,b,pendingB,sinceB,now,debounce);
     }
 };
 }

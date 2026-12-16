@@ -62,9 +62,12 @@ void pollCarPins() {
     const unsigned wait=detectMs.load();
     live.update(a,b,at,minimumMs,wait);
     previousA=a;previousB=b;
-    if(live.started || (!live.active() && !b))alarmSent=false;
+    if(live.started || (!live.active() && !a && !b))alarmSent=false;
     const bool alarm=!alarmSent && live.blocked(at,alarmMs.load());
-    if(alarm) alarmSent=true;
+    // Completing X clears the foreground latch. A still stuck HIGH must
+    // be able to report again without starting another passage.
+    if(live.finished) alarmSent=false;
+    else if(alarm) alarmSent=true;
     if(!changed && prior==live.phase && hadB==live.sawB && !alarm)return;
 
     const unsigned pos=written.load(std::memory_order_relaxed);

@@ -159,12 +159,15 @@ void reportPassage(const char* kind,int after) {
         "{\"event\":%lu,\"kind\":\"%s\",\"boot\":\"%s\",\"startLocal\":\"%s\","
         "\"endLocal\":\"%s\",\"order\":\"%s\",\"decision\":\"%s\",\"reason\":\"%s\","
         "\"aMs\":%lu,\"bMs\":%lu,\"overlapMs\":%lu,\"maxOverlapMs\":%lu,"
+        "\"startUpMs\":%lu,\"endUpMs\":%lu,\"followMs\":%lu,\"bGapMs\":%lu,"
         "\"beamMinMs\":%lu,\"detectMs\":%lu,\"before\":%d,\"after\":%d}",
         static_cast<unsigned long>(passageSequence),kind,bootTimestamp.c_str(),passageStartedLocal.c_str(),
         endLocal.c_str(),passage.order,
         passage.finished ? (passage.accepted ? "ACCEPT":"REJECT"):"PENDING",passage.reason,
         static_cast<unsigned long>(passage.aMs),static_cast<unsigned long>(passage.bMs),
         static_cast<unsigned long>(passage.overlapMs),static_cast<unsigned long>(passage.maxOverlap),
+        static_cast<unsigned long>(passage.start),static_cast<unsigned long>(passage.last),
+        static_cast<unsigned long>(passage.followMs),static_cast<unsigned long>(passage.bGapMs),
         static_cast<unsigned long>(passage.beamMinimum),static_cast<unsigned long>(passage.detectDelay),
         passageCountBefore,after);
     if (passage.finished) {

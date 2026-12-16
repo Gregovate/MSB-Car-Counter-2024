@@ -1,7 +1,7 @@
 """Car physical input tests. These were shared with Gate through Car .2.
 
 Car now reads pins directly. Keep the original congestion and fault traces
-while testing 2025 timing separately from the Gate policy.
+while testing continuous A separately from the Gate policy.
 """
 from pathlib import Path
 import subprocess
@@ -84,24 +84,33 @@ int main(int argc,char**argv){
     // A to B takes 175 ms. B clears 850 ms after A, between the two setpoints.
     edge(t,true,false);edge(t+175,true,true);edge(t+675,false,true);
     edge(t+850,false,false);after(t+910);
-    if(wait<850) expected.push_back(t+901);
+    if(wait<=675) expected.push_back(t+901);
     assert(countedAt==expected);
     t+=2000;
-    // Legacy level sampling can count two distinct B cycles with A held.
+    // One continuous A owns at most one B cycle.
     edge(t,true,false);edge(t+200,true,true);edge(t+1700,true,false);
     edge(t+2300,true,true);edge(t+3700,false,true);edge(t+4000,false,false);
-    after(t+4060);expected.push_back(t+1751);expected.push_back(t+4051);assert(countedAt==expected);
+    after(t+4060);expected.push_back(t+1751);assert(countedAt==expected);
     t+=5000;
-    // 2025 did not veto a B-first approach followed by a sustained A/B overlap.
+    // A B-first arrival cannot earn a count by waiting.
     edge(t,false,true);edge(t+500,true,true);edge(t+1700,true,false);
-    edge(t+2000,false,false);after(t+2060);expected.push_back(t+1751);assert(countedAt==expected);
+    edge(t+2000,false,false);after(t+2060);assert(countedAt==expected);
     t+=3000;
     // B must still be blocked when the A timer expires. A B clear exactly
     // at the deadline fails. The next millisecond succeeds.
     for(unsigned age : {wait-1, wait, wait+1}){
-        edge(t,true,false);edge(t+180,true,true);edge(t+360,false,true);
+        edge(t,true,false);edge(t+180,true,true);
         edge(t+age,false,false);after(t+age+60);
         if(age>wait) expected.push_back(t+age+51);
+        assert(countedAt==expected);
+        t+=2000;
+    }
+    // A short A is never rescued by a long B. A dropping exactly on the
+    // threshold qualifies if an ordered B is still present.
+    for(unsigned age : {360U, wait-1, wait, wait+1}){
+        edge(t,true,false);edge(t+180,true,true);edge(t+age,false,true);
+        edge(t+1500,false,false);after(t+1560);
+        if(age>=wait) expected.push_back(t+1551);
         assert(countedAt==expected);
         t+=2000;
     }
@@ -146,6 +155,11 @@ class CounterParity(unittest.TestCase):
             ('firstBeamPin', 33), ('secondBeamPin', 32)]
         for name, pin in pins:
             self.assertRegex(config, rf'#define {name} {pin}\b')
+        setup = (ROOT / 'src/main.cpp').read_text(encoding='utf-8')
+        for name, _ in pins:
+            line = f'pinMode({name}, INPUT_PULLDOWN);'
+            self.assertEqual(setup.count(f'pinMode({name},'), 1)
+            self.assertLess(setup.index(line), setup.index('initializeBeamCapture('))
         self.assertRegex(runtime, r'debounceDelay\s*=\s*50;')
         self.assertRegex(runtime, r'minActivationDuration\s*=\s*100;')
 

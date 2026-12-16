@@ -156,6 +156,17 @@ int main(){
  run(1,0,1500);run(1,1,1000);run(0,1,60000);
  assert(carStuckAlarmActive && pins[redArchPin]);run(0,0,200);
  assert(totalDailyCars==baseline+4 && !carStuckAlarmActive);
+ // Qualified first interruption followed by a 52 ms B clear/rebreak.
+ // The fallback, live task and debug file must all agree on one count.
+ run(1,0,576);run(1,1,379);run(0,1,62);run(1,1,153);run(1,0,52);
+ run(1,1,1878);run(0,1,465);run(0,0,435);
+ assert(totalDailyCars==baseline+5 && pins[greenArchPin]);
+ assert(disk.find("B_REBREAK_TOO_SOON")!=std::string::npos);
+ assert(disk.find(R"("followMs":205,"bGapMs":52)")!=std::string::npos);
+ assert(disk.find(R"("startUpMs":)")!=std::string::npos);
+ assert(disk.find(R"("endUpMs":)")!=std::string::npos);
+ run(1,0,200);run(1,1,64);run(0,1,2100);run(0,0,200);
+ assert(totalDailyCars==baseline+5 && disk.find("A_CLEAR_BEFORE_DELAY")!=std::string::npos);
 }
 '''
         with tempfile.TemporaryDirectory() as tmp:

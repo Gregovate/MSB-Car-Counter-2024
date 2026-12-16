@@ -1,5 +1,5 @@
 {
-  "setup": "415b31f212ec1a29909edc6973a33b4a1e6750571bebb6148e8f7c614a051c26",
+  "setup": "273193f3bc03ed3bd70567b2149c08e9266ed6985dcc0501f3aa06dc6183c91c",
   "loop": "33de8c7b142103ae8f026ed6b0cab9075ff1824aabfeedfcf3a6a7240089a41c",
   "stopIdleArchPattern": "3897eec748693346575f10a0ae7ed4918c55c6cfde736dee8c7e43d3d42356f3",
   "serviceIdleArchPattern": "869b4aec6489018d4d5af688e0bb55e84df49f0bcef72bc441781ae3eaff5a76",
@@ -159,7 +159,7 @@
   "activateTrafficVehicleEvent": "e0581e432afa8917e641bd66ddd5f6246b7198aae72307a29296fc7ccde24741",
   "removeRetiredJournalArchive": "11a0e350b8446976ea0d3ade1e7b0a0fbfd42b037c38a09745858d81d9cd10a1",
   "countTheCar": "d5897d14cad73cf0ff91490f3b18b7d0f844a291542256bd800e8dfdacb9c854",
-  "reportPassage": "8c135d863744d50b7f6a6df55d4e96b9699a5841d21b6795a9a02c0f23cd2134",
+  "reportPassage": "188922bff0f8afe0534331f525380c48fd51a851b1ec90c9d5238401ad45a365",
   "publishPassageDebugState": "94c1181d2603694c454239fe218de6984923a0ebf12d40530ff31ceee9e0fccb",
   "resetPassageDebugConnection": "6569e81646ded2ead73d8123a3999aa456a882931bed1bda54903f71f5d75787",
   "handlePassageDebugCommand": "db5360c17c7e9385542d4c558da92b4e917350ea082b8e14d4e08a6822e99bae",
@@ -284,5 +284,5 @@
   "serviceRolloverSettings": "37b720e38e20bcdaa786f306e369db3de6c03f10b70d29ae663402026d1ca68b",
   "invalidateShowSummaryForDate": "c409f19e5d62a0ecdde3c0f11df54b70e53b017cdbffd1a2a349628db5722cd8",
   "nextRawBeamSample": "914bcc77befe6e90b828f8ee648aa4ab417de361637751508cff02660f504144",
-  "pollCarPins": "58b510916ac8b5b1c2e77df060aa6a1575a3f15f6e97e147fba55c99ff86be44"
+  "pollCarPins": "908f8c386cb65530bbcd64b9b4790cebcc7fa89da632fdbbbac13b0d5177e06e"
 }

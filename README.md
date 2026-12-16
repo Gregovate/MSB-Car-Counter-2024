@@ -1,8 +1,6 @@
 # MSB Car Counter 2024 Documentation
 
-**Car 2026.12.14.3** reads A and B directly in the live task. When X is on B and Y trips A a second time, Y's timer starts at that A trip. Counting X preserves Y's elapsed time. Each vehicle needs its own qualified B release. The Car delay remains 950 ms by default.
-
-The 2025 high-level check also handles a second B cycle when no stable A gap was sampled. A trailer or repeated B interruption can therefore produce an extra count. [December 14 timing, replay results and limitations](docs/incident-2026-12-14-car.md) supersedes the earlier detector parity description for Car. Gate is unchanged. The interrupt capture still feeds raw MQTT telemetry. The operating schedule and storage policy are unchanged.
+**Car 2026.12.16.1 under review.** Each count needs a fresh A interruption that stays high for the configured delay after debounce (950 ms by default). B must follow A and be blocked at qualification. A separate A trip can start timing the next car while the first car is on B. A second B cycle needs at least 100 ms of clear B after a qualified release. This changes the December 14 behavior. [Evidence, timing tests, limitations and bench checks](docs/incident-2026-12-15-car.md) · [Car and Gate comparison](docs/Shared_Counter_Firmware.md#shared-vehicle-detector)
 
 Firmware **2026.12.12.2** automatically clears an unconfirmed close when the saved files match flash. The counter frees verified journal space overnight and keeps a restart checkpoint. See [automatic cleanup and daily backups](docs/NightlyJournal.md) and the [rollover checks](docs/OPERATING_CONTRACT.md#verify-the-day-that-closed-202612121).
 
