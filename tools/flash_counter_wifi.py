@@ -20,6 +20,13 @@ def identity(project):
     return device[1], version[1]
 
 
+def flash_title(project):
+    # Derive the button label from the same destination used by flash().
+    device, _ = identity(project)
+    role = "Gate" if device == "espGateCounter" else "Car"
+    return f"{role} {PARK_ADDRESSES[device]} - Flash over Wi-Fi"
+
+
 def request(address, method, path, body=None, headers=None, timeout=5):
     # A direct connection avoids proxy settings on the workstation. No redirects
     # or retries on OTA writes; loss of the POST reply can mean the ESP rebooted.
@@ -90,4 +97,5 @@ if "Import" in globals():
 
     # The normal ESP32 binary builder checks program size and runs the ELF link checks.
     env.AddCustomTarget("flash_wifi", "$BUILD_DIR/${PROGNAME}.bin", upload_counter,
-                        title="Flash over Wi-Fi", description="Build, flash and verify this park counter")
+                        title=flash_title(Path(env.subst("$PROJECT_DIR"))),
+                        description="Build, flash and verify this park counter")

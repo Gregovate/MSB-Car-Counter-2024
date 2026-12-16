@@ -109,8 +109,8 @@
   "include/traffic/OperatingPolicy.h": "93fed668dae7b14191837e36770d58dea51b198b43ae7ce6554ab18801d0e6b5",
   "tools/Install-MSB-ElegantOTAPro.ps1": "58960af4f031b1ef68b89963240cafacdeb3b0543b2fe386f2204bc4cc6d6acf",
   "tools/prepare_counter_build.py": "5c371bc6e84074df1274c2bb739cc37b5e3519e4c0913d083a40e532ba73c6d0",
-  "tools/flash_counter_wifi.py": "fd01481ecc912debd8d5ec49ead950baddb7fd5c7c0716e5ba3cb22f9ed0f58e",
-  "tests/test_workstation_ota.py": "776d1e9d74020a7611412ea23d801380bf886033b44a24c7cc3c4ec09c1b5bcd",
+  "tools/flash_counter_wifi.py": "27c5dd0973e8bbb95b28e85415fcdda614ccc6dccf129df5d426ff63d438bd44",
+  "tests/test_workstation_ota.py": "14d9280180033b3690fe786329fb0ab269842298474719ba376a9ed6b9214348",
   "tests/test_private_build_inputs.py": "9b8109e12e1b4de4cb147555f8b19244ce1e077554646e824a73ceb2cb2170c8",
   "tools/Collect-CounterPassageLogs.ps1": "a257571700de922d3de28d171a1457be0766acb5449cbd96c9d6738411e6fdac",
   "tests/summary_rollover_fixture.inc": "24de85bdf211d549a1203e1f7eb2e0cb99de7243cd6d8b338bf779d8c2c6a0e8",
@@ -122,5 +122,10 @@
   "tests/test_beam_capture_runtime.py": "8ea45c96f647994f551eb9718a2429bbee84a20959df9c0c3c86d858c209ae8e",
   "tests/passage_policy_test.cpp": "c122aabdf3f88afadc738d5ab5cb79aba3b73ac31b98483f1338de7f5f2ea9a0",
   "tests/test_passage.py": "059b1ec452b349549417428eb8d0ebb50932739437789850857ec9d2205b921e",
-  "tests/test_capture_iram.py": "ae56a123e3fa27024a9d05604b01d3300e9ca6110cd71e21d38814632327ce31"
+  "tests/test_capture_iram.py": "ae56a123e3fa27024a9d05604b01d3300e9ca6110cd71e21d38814632327ce31",
+  "tools/check_counter_labels.py": "78b471f89b465bfac56b9f657aa2607ac8c1b362633e0c289c8d6ea6a55ba1f5",
+  "docs/Counter_IP_Labels.md": "6749361ea80b7cecfe649fa369097637e0e3c093f9e579da99c60f243edef99b",
+  "tools/MSB-Counter-IP/manifest.json": "9426d6e508f0f584280c0defbbe5d88cd5b7ec98447f77df65c55e9930296ba0",
+  "tools/MSB-Counter-IP/labels.js": "9c8451143e9eb0bbb1b57d7e44be25e392b71794338c1e2081bd0ffda87f8c10",
+  "tools/MSB-Counter-IP/labels.css": "1893e4e561c5766392e48fd0a8e61b413f23d48eaf2d3146ad76ad2ce3be643c"
 }

@@ -74,6 +74,25 @@ class WorkstationOTA(unittest.TestCase):
         self.assertIn(b'name="file"; filename="firmware.bin"', self.upload)
         self.assertTrue(self.upload.endswith(b"\r\n\r\n" + image + b"\r\n--" + boundary + b"--\r\n"))
 
+    def test_address_labels_match_real_uploader_and_browser_scope(self):
+        # Make an address edit fail visibly if it only updates one interface.
+        targets = {"espGateCounter": ("Gate", "192.168.3.30"), "espCarCounter": ("Car", "192.168.3.31")}
+        role, ip = targets[self.device]
+        self.assertEqual(ota.flash_title(ROOT), f"{role} {ip} - Flash over Wi-Fi")
+        self.assertEqual(ota.PARK_ADDRESSES, {k: v[1] for k, v in targets.items()})
+        folder = ROOT / "tools/MSB-Counter-IP"
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["manifest_version"], 3)
+        self.assertNotIn("permissions", manifest)
+        self.assertNotIn("host_permissions", manifest)
+        script, = manifest["content_scripts"]
+        expected = {f"http://{address}/{path}" for _, address in targets.values()
+                    for path in ("", "update*")}
+        self.assertEqual(set(script["matches"]), expected)
+        js = (folder / script["js"][0]).read_text(encoding="utf-8")
+        for station, address in targets.values():
+            self.assertIn(f"'{address}': '{station}'", js)
+
     def test_other_counter_image_with_same_version_stops_before_ota(self):
         self.image.write_bytes(self.image.read_bytes().replace(b"Starting ", b"Foreign "))
         with self.assertRaisesRegex(ValueError, "image does not identify"):

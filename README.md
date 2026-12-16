@@ -60,6 +60,10 @@ Upload the ZIP at the printed path under `%LOCALAPPDATA%\MSB-Recovery`. A comple
 
 ## Setup Instructions
 
+### Firmware update addresses
+
+[Gate · 192.168.3.30](http://192.168.3.30/update) and [Car · 192.168.3.31](http://192.168.3.31/update) have distinct update destinations. Both projects name their binary `firmware.bin`. To skip the manual file picker, use the address-labeled **Flash over Wi-Fi** action below. [Chrome labels for the browser updater](docs/Counter_IP_Labels.md) work with the installed firmware.
+
 ### Building and flashing from any park PC
 
 On the Show PC, laptop and Office PC, open this checkout at `C:\MSB-GitHub\MSB-Car-Counter-2024`. All MSB repositories follow the same [Windows repository setup](https://github.com/Gregovate/MSB-Show-Controls#windows-repository-setup).
@@ -77,7 +81,7 @@ Pull the current `main` in each counter checkout on the PC you are using. The Wi
 Open this counter's existing checkout in VS Code. Its folder can have any name or location. In PlatformIO, expand **Project Tasks → az-delivery-devkit-v4**.
 
 - **General → Build** compiles locally. The first Windows build with a missing ElegantOTA Pro library takes the licensed package from the shared folder and verifies its copy in this project's Git-ignored `lib` directory. Later builds use the local copy.
-- **Custom → Flash over Wi-Fi** builds the firmware, verifies the device identity, sends the image once through ElegantOTA, and waits for the new boot and firmware version. Select this action when ready to reboot the counter. A completed update prints `VERIFIED`. Car uses `192.168.3.31` and Gate uses `192.168.3.30`.
+- **Custom → Car 192.168.3.31 - Flash over Wi-Fi** builds the firmware, verifies the device identity, sends the image once through ElegantOTA, and waits for the new boot and firmware version. Select this action when ready to reboot the counter. A completed update prints `VERIFIED`. Car uses `192.168.3.31` and Gate uses `192.168.3.30`.
 - From the PlatformIO terminal in the project, the equivalent commands are `pio run` and `pio run -t flash_wifi`. The ordinary PlatformIO Upload target remains available for USB.
 
 PlatformIO installs the same AsyncTCP 3.3.2 and ESPAsyncWebServer 3.6.0 versions for both projects. The two park headers and the licensed library stay outside Git. To select a different licensed source explicitly, set `MSB_ELEGANTOTA_SOURCE` to the package directory, its header or its ZIP. A workstation needs the PlatformIO toolchain and access to the counter's IP for Wi-Fi flashing.

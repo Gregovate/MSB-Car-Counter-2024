@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "MSB Counter IP Labels",
+  "version": "1.0.0",
+  "description": "Label the two MSB counter firmware tabs, upload targets and File Manager links by their park IP addresses.",
+  "content_scripts": [
+    {
+      "matches": [
+        "http://192.168.3.30/", "http://192.168.3.31/",
+        "http://192.168.3.30/update*", "http://192.168.3.31/update*"
+      ],
+      "js": ["labels.js"],
+      "css": ["labels.css"],
+      "run_at": "document_end"
+    }
+  ]
+}

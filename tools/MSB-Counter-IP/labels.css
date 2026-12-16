@@ -1,0 +1,41 @@
+/* Use the existing Gate blue and Car red. The written names distinguish them
+   even on a monochrome display. */
+html[data-msb-station="Gate"] { --msb-accent: #164aa0; }
+html[data-msb-station="Car"] { --msb-accent: #ae1e1e; }
+#msb-counter-destination, [data-msb-address]::before {
+    box-sizing: border-box;
+    background: var(--msb-accent);
+    color: white;
+    text-align: center;
+    font: 700 18px/1.35 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+div#msb-counter-destination {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    padding: 10px 8px;
+    width: 100%;
+    pointer-events: none;
+}
+a#msb-counter-destination {
+    display: inline-block;
+    margin-top: 12px;
+    border: 2px solid white;
+    border-radius: 6px;
+    padding: 9px 14px;
+    text-decoration: none;
+}
+a#msb-counter-destination:hover { text-decoration: underline; }
+#msb-counter-destination.msb-mismatch {
+    background: #ffdc72;
+    color: #241700;
+}
+[data-msb-address]::before {
+    content: attr(data-msb-address);
+    display: block;
+    margin: 0 auto 8px;
+    padding: 5px 10px;
+    border-radius: 5px;
+    pointer-events: none;
+}
