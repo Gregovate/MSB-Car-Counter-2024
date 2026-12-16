@@ -1,6 +1,8 @@
 # MSB Car Counter 2024 Documentation
 
-**Car 2026.12.16.1 under review.** Each count needs a fresh A interruption that stays high for the configured delay after debounce (950 ms by default). B must follow A and be blocked at qualification. A separate A trip can start timing the next car while the first car is on B. A second B cycle needs at least 100 ms of clear B after a qualified release. This changes the December 14 behavior. [Evidence, timing tests, limitations and bench checks](docs/incident-2026-12-15-car.md) · [Car and Gate comparison](docs/Shared_Counter_Firmware.md#shared-vehicle-detector)
+**Car 2026.12.16.2 under review.** Both counters now use the same through-beam sensors, optocouplers and wiring arrangement. This comparison matches Gate's `INPUT` mode on Car GPIO 33 and 32. Check the raw levels on both inputs before field use. [Control build 2026.12.16.1](https://github.com/Gregovate/MSB-Car-Counter-2024/tree/9945112323cc687944bbb5ddd6bd98d5f88ba426) retains internal pulldowns and the same detector.
+
+**December 16 counting rule.** Each count needs a fresh A interruption that stays high for the configured delay after debounce (950 ms by default). B must follow A and be blocked at qualification. A separate A trip can start timing the next car while the first car is on B. A second B cycle needs at least 100 ms of clear B after a qualified release. This changes the December 14 behavior. [Evidence, timing tests, limitations and bench checks](docs/incident-2026-12-15-car.md) · [Car and Gate comparison](docs/Shared_Counter_Firmware.md#shared-vehicle-detector)
 
 Firmware **2026.12.12.2** automatically clears an unconfirmed close when the saved files match flash. The counter frees verified journal space overnight and keeps a restart checkpoint. See [automatic cleanup and daily backups](docs/NightlyJournal.md) and the [rollover checks](docs/OPERATING_CONTRACT.md#verify-the-day-that-closed-202612121).
 

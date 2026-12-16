@@ -157,9 +157,10 @@ class CounterParity(unittest.TestCase):
             self.assertRegex(config, rf'#define {name} {pin}\b')
         setup = (ROOT / 'src/main.cpp').read_text(encoding='utf-8')
         for name, _ in pins:
-            line = f'pinMode({name}, INPUT_PULLDOWN);'
+            # Match Gate's no-pull input mode while retaining Car's pin order.
+            line = f'pinMode({name}, INPUT);'
             self.assertEqual(setup.count(f'pinMode({name},'), 1)
-            self.assertLess(setup.index(line), setup.index('initializeBeamCapture('))
+            self.assertLess(setup.index(line), setup.index('initializeBeamCapture(firstBeamPin,secondBeamPin);'))
         self.assertRegex(runtime, r'debounceDelay\s*=\s*50;')
         self.assertRegex(runtime, r'minActivationDuration\s*=\s*100;')
 

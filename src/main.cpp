@@ -9,6 +9,8 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 2026.12.16.2 — Match Gate's INPUT mode on both through-beam optocoupler
+ *                inputs. Keep the .1 detector, pin order and timing intact.
  * 2026.12.16.1 — Require continuous debounced A, ordered B and a fresh A
  *                per count. Reject split B cycles. Preserve queued vehicles,
  *                report B separation and configure beam pulldowns once.
@@ -202,7 +204,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "2026.12.16.1";
+const char FWVersion[] = "2026.12.16.2";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"
@@ -211,9 +213,10 @@ const char FWVersion[] = "2026.12.16.1";
 
 void setup() {
     Serial.begin(115200);
-    // Car schematic specifies internal pulldowns. Set once before capture.
-    pinMode(firstBeamPin, INPUT_PULLDOWN);
-    pinMode(secondBeamPin, INPUT_PULLDOWN);
+    // The installed through-beam receivers use the same optocouplers as
+    // Gate. Test the same external bias, retaining Car's A=33 and B=32.
+    pinMode(firstBeamPin, INPUT);
+    pinMode(secondBeamPin, INPUT);
     initializeBeamCapture(firstBeamPin,secondBeamPin);
     initializeProductionSession();
     ElegantOTA.setAutoReboot(true);

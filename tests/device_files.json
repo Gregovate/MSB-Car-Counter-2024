@@ -31,7 +31,7 @@
   "tests/car_dec4_setup_fixture.inc": "729cbd1a43a0d01b9b17b17864351e14b573c74172fe6f30578bc872fac3385b",
   "src/services/CounterMqttSession.cpp": "4bb40605169bc3e3302adb3e7320846d26add05b878337b631d2e4cdcdab6653",
   "include/traffic/DeviceBrokerConfig.h": "c9aabd42e0be13d3ce9f4b49cd17af92edb226bfbdc0ab8bf45c6be08a37c814",
-  "tests/test_counter_parity.py": "95b3adac05c5f85594a203500acbf69e71875b5b9def82562a9fbc306a9f9be5",
+  "tests/test_counter_parity.py": "c2d249983f62699813cd7055e4a16323ebc02fef1092624d755d4304e99f26d5",
   "tests/car_2025_reference.inc": "d7f9f7d0eaa4fca26375052b8525d8e3812338779479a22a6f50d4bc90e7540f",
   "tests/test_dec13_rearm.py": "4f080e837e83e175fe49c1419b6dca5994b458b8832e00b226de5c8e2b9d6ac2",
   "tests/test_detector_integration.py": "6c56149d75fdd60fa6b5bf2e5081cb4976dfe45cdbbf3a88e4167bfc9198cbbd"

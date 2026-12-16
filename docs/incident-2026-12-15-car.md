@@ -1,8 +1,21 @@
-# December 15 entrance counts and the Car 2026.12.16.1 candidate
+# December 15 entrance counts and the December 16 Car candidates
 
 ## Decision
 
-Test the Car change before using it for official counts. Keep Gate 2026.12.14.1 and the existing input modes. The timing defect is reproducible. The cause of the visible input changes remains open. The December 14 behavior is documented [here](incident-2026-12-14-car.md).
+Test the Car change before using it for official counts. Leave the working Gate on 2026.12.14.1. Compare the two Car builds below on the same hardware. The timing defect is reproducible. The cause of the visible input changes remains open. The December 14 behavior is documented [here](incident-2026-12-14-car.md).
+
+## Through-beam input comparison
+
+On December 16 the operator confirmed that both counters use the same through-beam transmitter and receiver models, the same optocouplers and the same wiring arrangement. Gate is operating correctly. The Car schematic records the previous pulldown choice. The part numbers and external bias circuit are still unverified.
+
+| Car version | Beam A / B | ESP32 mode | Purpose |
+| --- | --- | --- | --- |
+| [2026.12.16.1](https://github.com/Gregovate/MSB-Car-Counter-2024/tree/9945112323cc687944bbb5ddd6bd98d5f88ba426) | GPIO 33 / 32 | `INPUT_PULLDOWN` | Control with the original internal bias |
+| 2026.12.16.2 | GPIO 33 / 32 | `INPUT` | Same detector with both internal pulldowns disabled |
+
+Use a quiet lane outside official counting. Keep the same hardware, alignment and HA settings. Read `msb/traffic/CarCounter/Sensors/beamRaw` on the existing broker. With both paths clear, expect `a=0, b=0`. Cover only A with an opaque target, hold it steady and check for `a=1, b=0`. Clear A, repeat for B and expect `a=0, b=1`. Cover both and expect `a=1, b=1`. Check for stable values during each hold and return to clear. Treat missing sequence numbers, skipped samples and reconnects as incomplete evidence. A retained final reading alone cannot show a brief transition.
+
+If either state floats or chatters with plain `INPUT`, hold that build out of service. Compare the optocoupler output and its bias on the ESP32 side with Gate. If only the pulldown build shows repeat transitions under identical conditions, the input mode is implicated. If both are stable, check the moving-vehicle cases below. Comparing the December 14 release directly with .2 changes the detector as well as the bias and cannot isolate the cause.
 
 ## What the records establish
 
@@ -25,7 +38,7 @@ Relative to the posting of 37, the second A timer began 154 ms earlier. Its B ob
 
 The regression uses two **synthetic** examples. Each polls at 1 ms with a 50 ms debounce. A rises at 0, falls at either 820 or 955, rises at 1,017 and clears at 3,100 ms. B is blocked from 576 to 1,170 and from 1,222 to 3,565 ms. Both examples reproduce the old pass times, A-to-B times and time between counts exactly. Neither establishes the actual waveform.
 
-| First A high | 2026.12.14.3 | 2026.12.16.1 | Reason |
+| First A high | 2026.12.14.3 | Both December 16 builds | Reason |
 | --- | ---: | ---: | --- |
 | 820 ms | 2 | 1 | The first A is short. Only the following independent A and B cycle qualify. |
 | 955 ms | 2 | 1 | The first qualifies. B returns after 52 ms, too soon for a second count. |

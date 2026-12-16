@@ -8,17 +8,21 @@ Both projects define the editable release value as `const char FWVersion[]` in `
 
 ### December 16 review
 
+On December 16 the operator confirmed the same through-beam sensors, optocouplers and wiring arrangement on both counters. Gate is working correctly. The receiver part number and the circuit that sets the idle level at the ESP32 have yet to be verified. Car keeps its own pin order.
+
 Both projects retain the same capture and raw MQTT code. They use different paths to decide which passages count. Check the installed version and each device's applied delay before comparing them.
 
-| Behavior | Car 2026.12.16.1 candidate | Gate 2026.12.14.1 |
+| Behavior | Car 2026.12.16.2 comparison | Gate 2026.12.14.1 |
 | --- | --- | --- |
-| Beam A / B | GPIO 33 / 32, both `INPUT_PULLDOWN` | GPIO 32 / 33, both `INPUT` |
+| Beam A / B | GPIO 33 / 32, both `INPUT` | GPIO 32 / 33, both `INPUT` |
 | Decision | Polled `CarDetector` in `LivePassage.h` | `BeamTimeline` and `PassagePolicy.h` |
 | Timing | One continuous debounced A interval at the applied delay, with a 100 ms floor | Elapsed time from A, with a 100 ms floor. A can already be clear. |
 | Repeat B while A stays high | No new A, no second count | Rejects reuse of A |
 | Follower | Save the new A start while the lead vehicle occupies B. Require at least 100 ms of clear B after a qualified release. | Save the new A start and require a separate B cycle. |
 
-Both use 50 ms input debounce. B must be blocked at qualification. Only Car drives the arch. A qualified B release counts the passage. Raw beam topics can show transitions that disappear during debounce. A change in both dashboard icons on the same refresh does not establish simultaneous pin changes. The Car schematic calls for internal pulldowns. Verify the electrical output and the return path before changing either board's input mode.
+Both use 50 ms input debounce. B must be blocked at qualification. Only Car drives the arch. A qualified B release counts the passage. Raw beam topics can show transitions that disappear during debounce. A change in both dashboard icons on the same refresh does not establish simultaneous pin changes. Both expect LOW when clear and HIGH when blocked at the ESP32.
+
+Car 2026.12.16.1 uses the internal pulldowns shown in the Car drawing. Car 2026.12.16.2 uses plain `INPUT` on both beams to match the working Gate. The two Car versions have identical detector logic. The external circuit must establish both logic levels with the internal pulls disabled. Test steady clear and blocked levels on each input before field use. Improvement in counts alone cannot identify the electrical cause.
 
 Car 2026.12.14.3 departed from the shared policy in Car 2026.12.14.2. It polled levels, reused a held A after a B release and could accept an approach with B already blocked. The December 16 candidate keeps polling and removes those two paths. The 2025 loop and December 14 simulations below are historical references.
 
