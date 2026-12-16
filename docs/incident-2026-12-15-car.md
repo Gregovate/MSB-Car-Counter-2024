@@ -6,7 +6,7 @@ Test the Car change before using it for official counts. Leave the working Gate 
 
 ## Through-beam input comparison
 
-On December 16 the operator confirmed that both counters use the same through-beam transmitter and receiver models, the same optocouplers and the same wiring arrangement. Gate is operating correctly. The Car schematic records the previous pulldown choice. The part numbers and external bias circuit are still unverified.
+The December 16 field sheet identifies the Baomain E3F-10DN3/E3F-10L infrared pair. The operator confirmed the same sensors, optocouplers and wiring arrangement on both counters. The Car updater and File Manager showed 2026.12.16.2 at 192.168.3.31. The selected receiver output and external GPIO bias circuit still need field verification. See the [manufacturer rating, polarity and interference checks](Shared_Counter_Firmware.md#through-beam-sensors-and-field-checks).
 
 | Car version | Beam A / B | ESP32 mode | Purpose |
 | --- | --- | --- | --- |

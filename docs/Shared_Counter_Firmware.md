@@ -8,11 +8,11 @@ Both projects define the editable release value as `const char FWVersion[]` in `
 
 ### December 16 review
 
-On December 16 the operator confirmed the same through-beam sensors, optocouplers and wiring arrangement on both counters. Gate is working correctly. The receiver part number and the circuit that sets the idle level at the ESP32 have yet to be verified. Car keeps its own pin order.
+The operator reported the same Baomain E3F-10DN3/E3F-10L through-beam pairs, optocouplers and wiring arrangement on both counters. December 16 screenshots show Car 2026.12.16.2 at 192.168.3.31 and Gate 2026.12.14.1 at 192.168.3.30. The [sensor checks](#through-beam-sensors-and-field-checks) below distinguish the receiver output from the level at the ESP32.
 
 Both projects retain the same capture and raw MQTT code. They use different paths to decide which passages count. Check the installed version and each device's applied delay before comparing them.
 
-| Behavior | Car 2026.12.16.2 comparison | Gate 2026.12.14.1 |
+| Behavior | Car 2026.12.16.2 | Gate 2026.12.14.1 |
 | --- | --- | --- |
 | Beam A / B | GPIO 33 / 32, both `INPUT` | GPIO 32 / 33, both `INPUT` |
 | Decision | Polled `CarDetector` in `LivePassage.h` | `BeamTimeline` and `PassagePolicy.h` |
@@ -25,6 +25,25 @@ Both use 50 ms input debounce. B must be blocked at qualification. Only Car driv
 Car 2026.12.16.1 uses the internal pulldowns shown in the Car drawing. Car 2026.12.16.2 uses plain `INPUT` on both beams to match the working Gate. The two Car versions have identical detector logic. The external circuit must establish both logic levels with the internal pulls disabled. Test steady clear and blocked levels on each input before field use. Improvement in counts alone cannot identify the electrical cause.
 
 Car 2026.12.14.3 departed from the shared policy in Car 2026.12.14.2. It polled levels, reused a held A after a B release and could accept an approach with B already blocked. The December 16 candidate keeps polling and removes those two paths. The 2025 loop and December 14 simulations below are historical references.
+
+### Through-beam sensors and field checks
+
+The December 16 field sheet `Technical Details CC sensors.docx` identifies the Baomain E3F-10DN3 receiver and E3F-10L emitter. [Baomain's listing for this pair](https://baomain.com/products/e3f-10dn3-10l) specifies M18 infrared through-beam operation, 10 m rated range, 10–30 V DC supply and a four-wire receiver with complementary NPN NO and NC outputs rated at 200 mA. Use the manufacturer's 10 m range in place of the sheet's 10–30 cm figure. The listing gives no switching time. The 50 ms debounce and Car's default 950 ms hold are firmware settings.
+
+An [NPN receiver output sinks current](https://www.ia.omron.com/support/faq/answer/43/faq00379/). The selected output and the optocoupler circuit together determine the GPIO level. The sheet gives typical wire colors. The installed output lead and the ESP32-side bias circuit have yet to be verified. Keep the sensor supply on the field side of the optocoupler. With [plain INPUT](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/gpio.html#pinmode), the external circuit must establish stable levels in both states. The Car drawing shows GPIO33 at J3.1 and GPIO32 at J4.1. It flags the common return via J3.2, J4.2 and J13.1 for verification. Its pulldown note describes the earlier Car firmware.
+
+Use an empty, controlled lane outside official counting. Watch live messages at `msb/traffic/CarCounter/Sensors/beamRaw` or `msb/traffic/GateCounter/Sensors/beamRaw`. Cover one receiver lens at a time with an opaque cap. Hold for several seconds, uncover and wait for both to clear before testing the other receiver. Neither isolated test should add a vehicle.
+
+| Condition | Expected `a` | Expected `b` |
+| --- | ---: | ---: |
+| Both clear | 0 | 0 |
+| A receiver covered | 1 | 0 |
+| B receiver covered | 0 | 1 |
+| Both blocked during a normal passage | 1 | 1 |
+
+A vehicle spanning both beams can produce `1,1` after an ordered `1,0` start. Use `uptimeUs` and `seq` within one boot to check the order. A sync, reconnect, gap or skipped samples can hide an intermediate state. A retained value alone cannot prove stability.
+
+If the receiver is steady when capped, cover only its **emitter** and leave the receiver exposed. A should still read blocked with its emitter covered. If A reads clear or flickers, keep A's emitter covered and briefly shield B's emitter. Repeat to see whether A follows B's light. That would suggest [optical interference between pairs](https://www.ia.omron.com/support/faq/answer/43/faq00422/). Test the other direction separately. This two-emitter check can generate a live count. If a capped receiver's indicator stays steady while the GPIO changes, compare the selected lead, optocoupler output, bias and common return with the working channel. A steady indicator can miss short pulses.
 
 ### Separate entrance and exit delays
 
