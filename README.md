@@ -21,6 +21,8 @@ A alone or B alone cannot count a vehicle. Daytime passages advance live daily a
 **Start here:** [Authoritative Car/Gate operating contract](docs/OPERATING_CONTRACT.md) — HA schedule, show-only logging, November 27 test-to-production cutover, Gate's 13-minute travel-time rationale, and implementation status. This overrides historical 24/7 logging notes.
 
 ## Overview
+
+[Car and Gate beam geometry](docs/beam-geometry.md) includes the field sketch and December 17, 2026 measurements for both lanes.
 The MSB Car Counter 2024 is a sophisticated vehicle traffic monitoring system designed to manage park capacity and traffic flow. It uses an ESP32 microcontroller paired with sensors and advanced software to detect, log, and publish real-time vehicle data.
 
 ---
