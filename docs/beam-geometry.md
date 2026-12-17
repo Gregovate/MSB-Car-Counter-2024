@@ -15,6 +15,12 @@ Heights are measured from the road at each side. DS and PS refer to the vehicle 
 
 ![Field sketch showing driver-side and passenger-side positions for A and B, the sloping B beam and lane width](beam-geometry.webp)
 
+## December 17 field adjustment
+
+The crew lowered Car Counter Beam A by about 8 inches to match the Gate Counter geometry as closely as practical. They suspected the higher beam was briefly clearing and then breaking again while a single vehicle passed. The cause of these interruptions remains unconfirmed.
+
+If both ends moved down equally, the former Beam A midpoint was roughly 37 inches above the road. This is an estimate from the reported adjustment. The table above gives the measured heights after the change.
+
 ## Checking the installation
 
 On flat pavement, subtract the passenger-side height from the driver-side height to check the drop across the lane. The midpoint height is the average of the two endpoint heights for a straight beam.
