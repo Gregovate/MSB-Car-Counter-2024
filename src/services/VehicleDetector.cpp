@@ -211,7 +211,89 @@ bool handlePassageDebugCommand(const char* topic,const char* message) {
     return true;
 }
 
-namespace {uint32_t bothClearAt=0,clearBeforePassage=0;bool wasBothClear=false;}
+namespace {
+uint32_t bothClearAt=0,clearBeforePassage=0;
+bool wasBothClear=false;
+
+// The foreground owns the trace. The lamp task never waits for a reader.
+// Save unusual decisions separately so ordinary arrivals don't immediately
+// erase the evidence. All strings below are static firmware literals.
+struct TraceRow {
+    uint32_t seq,at,highMs;
+    int entries;
+    const char* note;
+    uint16_t delayMs;
+    uint8_t levels,phase;
+};
+constexpr unsigned recentSize=96,exceptionSize=32;
+TraceRow recentRows[recentSize]{},exceptionRows[exceptionSize]{};
+uint32_t traceSeq=0,exceptionSeq=0;
+portMUX_TYPE traceMux=portMUX_INITIALIZER_UNLOCKED;
+
+void rememberPassage(uint32_t at) {
+    using Detector=traffic::CarDetector;
+    static uint8_t previous=0;
+    static Detector::Phase previousPhase=Detector::Waiting;
+    const uint8_t levels=passage.a | (passage.b<<1);
+    if(levels==previous && passage.phase==previousPhase && !passage.slowPoll)return;
+    const bool occupied=passage.active() || passage.finished;
+    const bool ignored=!occupied && levels!=0;
+    const bool unusual=passage.slowPoll || (passage.finished && !passage.accepted) ||
+        (passage.started && passage.resumed) || (ignored && passage.b);
+    const char* note=passage.finished ? passage.reason :
+        passage.started ? passage.order :
+        passage.phase==Detector::BothHigh ? "QUALIFIED" :
+        passage.phase==Detector::Detected ? "B_RELEASE" :
+        passage.phase==Detector::FirstHigh ? (passage.secondA ? "QUEUED_A" : "CHECK_A") :
+        !levels ? "CLEAR" : !passage.b ? "A_HELD" : passage.a ? "NO_FORWARD_START" :
+        passage.recentA ? "B_AFTER_A_GAP" : "B_WITHOUT_START";
+    const uint32_t high=(passage.a || (previous&1U)) ? at-passage.aSince : 0;
+    TraceRow row={0,at,high,totalDailyCars,note,
+        static_cast<uint16_t>(occupied ? passage.detectDelay : 0),
+        static_cast<uint8_t>(levels | (passage.slowPoll<<2)),
+        static_cast<uint8_t>((previousPhase<<2) | passage.phase)};
+    previous=levels;
+    previousPhase=passage.phase;
+    portENTER_CRITICAL(&traceMux);
+    row.seq=++traceSeq;
+    recentRows[(row.seq-1)%recentSize]=row;
+    if(unusual)exceptionRows[exceptionSeq++%exceptionSize]=row;
+    portEXIT_CRITICAL(&traceMux);
+}
+}
+
+bool writePassageTrace(Print& out) {
+    static const char columns[]="seq,uptimeMs,entries,A,B,aHighMs,holdMs,prior,phase,pollGap50ms,note\n";
+    static const char* const phases[]={"WAIT","CHECK","RED","RELEASE"};
+    if(out.write(reinterpret_cast<const uint8_t*>(columns),sizeof(columns)-1)!=sizeof(columns)-1)return false;
+    portENTER_CRITICAL(&traceMux);
+    const uint32_t end=traceSeq,special=exceptionSeq;
+    portEXIT_CRITICAL(&traceMux);
+    const uint32_t older=end>recentSize ? end-recentSize : 0;
+    // Older exceptions first, then every recent transition exactly once.
+    // Copy one row under lock. No formatting or I/O inside the lock.
+    for(unsigned group=0;group<2;++group){
+        const uint32_t limit=group ? end : special;
+        const unsigned size=group ? recentSize : exceptionSize;
+        for(uint32_t i=limit>size ? limit-size : 0;i<limit;++i){
+            portENTER_CRITICAL(&traceMux);
+            const TraceRow row=(group ? recentRows : exceptionRows)[i%size];
+            portEXIT_CRITICAL(&traceMux);
+            if(row.seq>end)return false; // Writer lapped this request. Retry a fresh snapshot.
+            if(!group && row.seq>older)continue;
+            char line[144];
+            const int n=snprintf(line,sizeof(line),"%lu,%lu,%d,%u,%u,%lu,%u,%s,%s,%u,%s\n",
+                static_cast<unsigned long>(row.seq),static_cast<unsigned long>(row.at),row.entries,
+                row.levels&1U,(row.levels>>1)&1U,static_cast<unsigned long>(row.highMs),
+                unsigned(row.delayMs),phases[row.phase>>2],phases[row.phase&3U],
+                (row.levels>>2)&1U,row.note);
+            if(n<=0 || size_t(n)>=sizeof(line) ||
+               out.write(reinterpret_cast<const uint8_t*>(line),size_t(n))!=size_t(n))return false;
+        }
+    }
+    return true;
+}
+
 void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     setCountEventMillis(now);
     const bool previouslyClear=wasBothClear;
@@ -221,6 +303,7 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     firstBeamState=stableFirstBeamState;secondBeamState=stableSecondBeamState;
     if(!livePassagesEnabled()) {
         const bool red=passage.qualified;
+        passage.slowPoll=now-passage.last>=debounceDelay;
         passage.update(firstBeamState,secondBeamState,now,minActivationDuration,waitDuration);
         // A failed worker launch leaves the foreground responsible for the
         // physical lamps as well. Never drive outputs during early setup.
@@ -233,7 +316,8 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     if(passage.started) {
         // With A occupied at the preceding B release there was no all-clear
         // interval. The previous car's idle time must not leak into this row.
-        clearBeforePassage=previouslyClear ? now-bothClearAt : 0;
+        // A recovery keeps the clear time before the original approach.
+        if(!passage.resumed)clearBeforePassage=previouslyClear ? now-bothClearAt : 0;
         ++passageSequence;passageCountBefore=totalDailyCars;
         // A second A trip can predate the scan that finished X.
         if(passageDebug) setCountEventMillis(passage.start);
@@ -272,6 +356,7 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
         }
         if(clearAlarm) publishMQTT(MQTT_PUB_ALARM,"CLEAR",true);
     }
+    rememberPassage(now);
     if(passage.finished) reportPassage("COMPLETE",totalDailyCars);
     // Compatibility state is observational; unqualified passages do not drive arches.
     switch(passage.phase){

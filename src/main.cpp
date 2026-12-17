@@ -9,6 +9,9 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 2026.12.16.3 — Remember A-first direction across a brief clear gap into B.
+ *                Restart the full A hold on return. Keep a bounded RAM trace
+ *                of stable levels, decisions and polling pauses for review.
  * 2026.12.16.2 — Match Gate's INPUT mode on both through-beam optocoupler
  *                inputs. Keep the .1 detector, pin order and timing intact.
  * 2026.12.16.1 — Require continuous debounced A, ordered B and a fresh A
@@ -204,7 +207,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "2026.12.16.2";
+const char FWVersion[] = "2026.12.16.3";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"

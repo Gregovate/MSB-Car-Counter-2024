@@ -1,8 +1,10 @@
 # MSB Car Counter 2024 Documentation
 
-**Car 2026.12.16.2 under review.** Both counters now use the same through-beam sensors, optocouplers and wiring arrangement. This comparison matches Gate's `INPUT` mode on Car GPIO 33 and 32. Check the raw levels on both inputs before field use. [Control build 2026.12.16.1](https://github.com/Gregovate/MSB-Car-Counter-2024/tree/9945112323cc687944bbb5ddd6bd98d5f88ba426) retains internal pulldowns and the same detector.
+**Car 2026.12.16.3 is a review build for interrupted approaches.** It remembers A-first direction across a brief gap before B. A must return and remain continuously blocked for the full configured hold, normally 950 ms. It keeps the same GPIO inputs, B separation and output timing as .2. [Rush replay, field checks and decision history](docs/incident-2026-12-16-car.md)
 
-**December 16 counting rule.** Each count needs a fresh A interruption that stays high for the configured delay after debounce (950 ms by default). B must follow A and be blocked at qualification. A separate A trip can start timing the next car while the first car is on B. A second B cycle needs at least 100 ms of clear B after a qualified release. This changes the December 14 behavior. [Evidence, timing tests, limitations and bench checks](docs/incident-2026-12-15-car.md) · [Car and Gate comparison](docs/Shared_Counter_Firmware.md#shared-vehicle-detector)
+**Input comparison.** The operator reports matching through-beam sensors, optocouplers and wiring. Car .2 and .3 use Gate's plain `INPUT` mode on GPIO 33 and 32. [Control build 2026.12.16.1](https://github.com/Gregovate/MSB-Car-Counter-2024/tree/9945112323cc687944bbb5ddd6bd98d5f88ba426) uses internal pulldowns and the .2 detector.
+
+**Counting rule.** A must be observed before B. B must be blocked at qualification. A second vehicle may start its own A timer before the previous B release. A held continuously across a count cannot count again. B must be clear for at least 100 ms after a qualified release before another B cycle is eligible. [False counts and controls](docs/incident-2026-12-15-car.md) · [Prior Car and Gate comparison](docs/Shared_Counter_Firmware.md#shared-vehicle-detector)
 
 Firmware **2026.12.12.2** automatically clears an unconfirmed close when the saved files match flash. The counter frees verified journal space overnight and keeps a restart checkpoint. See [automatic cleanup and daily backups](docs/NightlyJournal.md) and the [rollover checks](docs/OPERATING_CONTRACT.md#verify-the-day-that-closed-202612121).
 

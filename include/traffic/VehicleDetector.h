@@ -15,3 +15,6 @@ bool vehicleArchFeedbackActive();
 uint32_t passageDebugSaveFailures();
 
 bool passageNeedsPromptService();
+
+// Read-only RAM history, independent of passage debug and the SD card.
+bool writePassageTrace(Print& out);

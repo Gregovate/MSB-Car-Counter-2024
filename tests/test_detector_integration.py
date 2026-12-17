@@ -16,6 +16,15 @@ class DetectorIntegration(unittest.TestCase):
 #include <cassert>
 #include <iostream>
 #include "traffic/LivePassage.h"
+// Check that no response writes happen with the trace lock held.
+#include <Ticker.h>
+#define portENTER_CRITICAL(lock) do { assert(!*(lock));++*(lock); } while(0)
+#define portEXIT_CRITICAL(lock) do { assert(*(lock)==1);--*(lock); } while(0)
+struct Print {
+ std::string csv;
+ bool full=false;
+ size_t write(const uint8_t* p,size_t n);
+};
 bool livePassagesEnabled(){return false;}
 void startLivePassages(const traffic::CarDetector&,const traffic::CarPins&){}
 bool livePassageStartFailed(){return true;}
@@ -93,6 +102,12 @@ bool vehicleArchFeedbackActive();
 #define MQTT_COUNTER_LOG "log"
 '''
         harness=r'''
+size_t Print::write(const uint8_t* p,size_t n) {
+ assert(!traceMux);
+ if(full && !csv.empty())return 0;
+ csv.append(reinterpret_cast<const char*>(p),n);
+ return n;
+}
 // Force a failed task allocation. Exercise the fallback loop and actual
 // passage accounting callbacks, lamp writes, alarm, and debug persistence.
 void run(int a,int b,unsigned ms){
@@ -167,6 +182,41 @@ int main(){
  assert(disk.find(R"("endUpMs":)")!=std::string::npos);
  run(1,0,200);run(1,1,64);run(0,1,2100);run(0,0,200);
  assert(totalDailyCars==baseline+5 && disk.find("A_CLEAR_BEFORE_DELAY")!=std::string::npos);
+ // Reproduce the interrupted 90 approach. An intervening A flicker
+ // never survives the 50 ms input filter. The diary uses original
+ // approach timing but measures the full hold from the new rise.
+ run(1,0,333);run(0,0,67);run(1,0,33);run(0,0,100);
+ run(0,1,1000);run(1,1,999);assert(!pins[redArchPin]);
+ run(1,1,2);assert(pins[redArchPin]);
+ run(1,1,32);run(0,1,1667);run(0,0,200);
+ assert(totalDailyCars==baseline+6 && abFollow_ms==533 && timeToPassMS==4234);
+ assert(passage.aMs==1033 && passage.bMs==3700 && clearBeforePassage>0);
+ assert(disk.find(R"("order":"A_GAP_THEN_B")")!=std::string::npos);
+ // Trace still captures an ignored start and recovery with no SD or
+ // debug. New ordinary counts do not evict every older exception.
+ handlePassageDebugCommand(command,"OFF");sdAvailable=false;
+ size_t priorDisk=disk.size();
+ run(0,1,600);run(1,1,1100);run(1,0,300);run(0,0,400);
+ assert(totalDailyCars==baseline+6);
+ for(int i=0;i<24;++i)forward();
+ assert(totalDailyCars==baseline+30 && disk.size()==priorDisk);
+ Print out;
+ assert(writePassageTrace(out));
+ assert(out.csv.find("NO_FORWARD_START")!=std::string::npos);
+ assert(out.csv.find("A_GAP_THEN_B")!=std::string::npos);
+ assert(out.csv.find("ACCEPTED_FORWARD")!=std::string::npos);
+ assert(out.csv.find("QUALIFIED")!=std::string::npos);
+ size_t pos=out.csv.find('\n')+1;
+ unsigned rows=0,previous=0;
+ while(pos<out.csv.size()){
+   unsigned seq=std::stoul(out.csv.substr(pos));
+   assert(seq>previous);
+   previous=seq;++rows;
+   pos=out.csv.find('\n',pos)+1;
+ }
+ assert(rows>96 && rows<=128 && previous==traceSeq);
+ Print full;full.full=true;
+ assert(!writePassageTrace(full));
 }
 '''
         with tempfile.TemporaryDirectory() as tmp:

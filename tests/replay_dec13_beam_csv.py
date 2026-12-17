@@ -106,3 +106,38 @@ int main(){
         digest=hashlib.sha256(','.join(accepted).encode()).hexdigest()
         assert digest==expected, (delay,len(accepted),digest)
         print(f'PASS {delay} ms, {len(accepted)} decisions match the 1 ms Car replay of reported states.')
+
+    # Car's detector needs the intervening polls as well as the edges.
+    # Feed the reported states directly, preserving equal-time CSV order.
+    # Compare B release times, one scan before the Car accounting step.
+    car_source=r"""
+#include "traffic/LivePassage.h"
+#include <iostream>
+int main(){
+    traffic::CarDetector car;
+    bool pins[2]={};
+    unsigned at,beam,value,last=0;
+    auto sample=[&](unsigned t){
+        car.update(pins[0],pins[1],t,100,950);
+        if(car.phase==traffic::CarDetector::Detected)std::cout<<t<<"\n";
+    };
+    sample(0);
+    while(std::cin>>at>>beam>>value){
+        for(unsigned t=last+1;t<at;++t)sample(t);
+        pins[beam]=value;
+        sample(at);
+        last=at;
+    }
+}
+"""
+    current=p/'car-release.exe'
+    subprocess.run(['g++','-std=c++11','-O2','-Wall','-Wextra','-Werror','-I',str(root/'include'),
+                    '-x','c++','-','-o',str(current)],input=car_source,text=True,check=True)
+    releases=subprocess.check_output([current],input=events,text=True).splitlines()
+    # The only added release in this export is 20:19:06.354 park time.
+    # Verify all other times against 2026.12.16.2 at 434fd20, not just its total.
+    assert releases.count('11946354')==1
+    baseline=[t for t in releases if t!='11946354']
+    assert hashlib.sha256(','.join(baseline).encode()).hexdigest()==(
+        'aa0f38534c6597b283af80d6ca268015eed54ebeb2770927af7898dbc5c6adab')
+    print(f'PASS Car 950 ms, retained {len(baseline)} prior releases and recovered one split approach.')

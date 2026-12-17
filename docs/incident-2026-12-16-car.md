@@ -2,9 +2,45 @@
 
 The entrance arch stayed green through four reported passages. The fifth case had a single short red interval and one increment across two vehicles. The first place to investigate is the input and qualification path that drives the arch. A problem confined to the displayed total would leave the red feedback unexplained.
 
-This is an offline analysis. No counting rule, threshold, sensor mode, firmware version or production count was changed.
+The original investigation below used Car 2026.12.16.2. The new .3 candidate changes only the Car firmware. All replay results are offline, with no changes to historical counts.
 
-## What the screen shows
+## Car 2026.12.16.3 review build
+
+The [Car detector](../include/traffic/LivePassage.h) previously discarded direction when A cleared before B arrived. In the 54 and 90 sequences, B was already high when A came back, so the detector ignored the return. Gate preserves direction for a short gap but can count elapsed time after A clears. Car now preserves direction separately from its continuous hold.
+
+1. A new A-only approach must register at least the 100 ms beam minimum. A queued from a prior vehicle cannot start this recovery.
+2. After A clears, B must rise alone within 250 ms. A must return within 1,250 ms of its original clear while the same B remains blocked. A fresh A with B clear still starts normally. A simultaneous restart, a B release before A returns or an expired window cancels recovery.
+3. The returning A starts its hold at zero. The original approach setting stays fixed. No time from the first pulse counts toward the hold. At qualification B must be high. As before, if B fluctuates before qualification, a continuously held A can still qualify when B is present.
+4. Each qualified B release still posts one count. No additional delay is imposed on ordinary arrivals. The 100 ms separation rule and the requirement for an independent A rise after a count remain in force.
+
+The two limits are provisional. The display showed 67 and 200 ms from A clear to B and approximately 400 and 1,200 ms from A clear to A return. The limits add 50 ms to the largest observed intervals. They are engineering choices based on screen data. An unrelated A interruption immediately followed by a reverse movement could produce the same sequence. A plain B-first movement without recent A remains rejected. Two physical vehicles with no distinct A return can still be indistinguishable from a single vehicle with a split B.
+
+| Input at a 950 ms setting | Car .2 | Car .3 | Gate policy |
+| --- | ---: | ---: | ---: |
+| December 16 early entrance, 26 windows | 25 | 26 | 26 |
+| December 16 later entrance, 23 windows | 22 | 23 | 22 |
+| December 16 later exit, 20 windows | 20 | 20 | 20 |
+| December 13 Car reported states, 3,581 changes | 766 | 767 | 772 |
+
+These are detector decisions on the same inputs in each row. The two December 16 changes are 54 and 90. The .3 replay retains one count across the 84–85 pair. Both versions already predict a count at 81 and 87 even though the recording shows no red and no increment. Those misses remain unresolved.
+
+The independent December 13 check preserved all 766 earlier Car release times and added the split approach at 20:19:06.354 local. The remaining five Gate-only releases had A intervals of 895, 880, 866, 900 and 894 ms. Car correctly rejected them under the operator's continuous 950 ms requirement. The export contains Home Assistant state times. It cannot establish actual vehicle totals.
+
+## Operator check before the next rush
+
+Use the Car checkout on `review/car-continuous-a-20261216` during a quiet interval outside official counting. Check that Car is at 192.168.3.31 and the source version is 2026.12.16.3. The [existing PlatformIO target](../README.md#building-and-flashing-from-any-park-pc) validates the destination and binary identities and verifies a new boot. Leave the Gate at 192.168.3.30 unchanged. The host suite does not exercise actual ESP32 timing or the OTA device.
+
+* Confirm `espCarCounter`, version, count readiness and storage state in [Car status](http://192.168.3.31/storageStatus). The earlier SD write warning is a separate issue. This change does not clear it.
+* Confirm 950 on `msb/traffic/CarCounter/State/carDetectMs`. Check a normal pass and a stopped pass. Look for one red interval followed by one increment when B clears. A short A, B alone and a reverse pass must not count.
+* [Car decision history](http://192.168.3.31/diagnostics/passages) is a read-only CSV view. Refresh after a miss. It runs with passage debug off, needs no SD writes and creates no workstation files. The latest 96 transitions and up to 32 older exceptions are kept in RAM until overwritten or rebooted. Compare the entries column and uptime within one boot. A gap between older sequence numbers indicates omitted ordinary transitions.
+* A and B are debounced levels. `aHighMs` measures the current A interval or its duration on the falling edge. `holdMs` is the snapshotted threshold for an active or finishing event. `pollGap50ms` flags a gap of at least 50 ms between polls since the preceding live scan was queued. This warns of incomplete sampling. It cannot identify the cause of a missed passage.
+* Look for `A_ONLY`, `B_AFTER_A_GAP`, `A_GAP_THEN_B`, `QUALIFIED`, `B_RELEASE` and `ACCEPTED_FORWARD`. The initial A-only rejection stays visible. A successful recovery reports the original A-to-B time and only the returning A hold. `NO_FORWARD_START` identifies an ignored start. A rejected sequence can be reviewed without another screen recording.
+
+Run `python -m unittest discover -s tests` and `python tools/verify_modular.py --peer ../MSB-Gate-Counter-2025` from the Car checkout. [Rush tests](../tests/test_car_rush.py) exercise the live task, delayed accounting, 144 timing combinations, wraparound, ambiguous inputs and the dashboard regression cases. The optional [December 13 replay](../tests/replay_dec13_beam_csv.py) takes the original beam CSV path as its only argument.
+
+## Original .2 investigation
+
+### What the screen shows
 
 The markers refer to the displayed entrance total. Times are elapsed from the start of each 30 fps recording. The intervals describe the **text indicators**. The camera, total, icons and beam text update separately. The timing boxes retain the previous accepted passage through a miss.
 
@@ -51,7 +87,7 @@ Each column below uses the same 1 ms scan, 50 ms debounce and 950 ms setting. Th
 
 Swapping the two versions' CarPins filters while holding each detector fixed changed no counts across the 49 entrance windows at a uniform 1 ms scan. This test excludes scheduling stalls and electrical bias. The two start checks account for all three changes in the replay. Removing either check creates a known false count. The older detector also counted a synthetic 949 ms A interruption.
 
-The next recovery test should retain the evidence that A came first across an interruption while restarting the entire A hold. It must reject an actual B-first pass. Treat the held-A pair separately. Two B pulses alone can also come from one vehicle. Neither version reproduces the misses at 81 and 87.
+The .3 candidate above tests recovery across an interruption while restarting the entire A hold. The held-A pair remains separate.
 
 ## Why the policies differ
 
@@ -63,7 +99,7 @@ The next recovery test should retain the evidence that A came first across an in
 
 ## Reproduce the comparison
 
-The [host replay](../tests/replay_dec16_dashboard.cpp) stores frame indices only. It uses the Car headers at 14ce031 and the copies of BeamTimeline.h and PassagePolicy.h checked byte-for-byte against Gate a9dab42. Run from the Car checkout with a C++17 host compiler. The output is a comparison, so a mismatch with a screen observation is meaningful.
+The [host replay](../tests/replay_dec16_dashboard.cpp) uses the current checkout. To reproduce the original .2 results, use [434fd20](https://github.com/Gregovate/MSB-Car-Counter-2024/tree/434fd209bbd12e9396cabdab9a15720ee7026a7b). The original run used Car headers at 14ce031 and copies of BeamTimeline.h and PassagePolicy.h checked byte-for-byte against Gate a9dab42. Run from the Car checkout with a C++17 host compiler. The output is a comparison, so a mismatch with a screen observation is meaningful.
 
 ```sh
 c++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/replay_dec16_dashboard.cpp -o /tmp/msb-dec16-replay
@@ -90,6 +126,6 @@ For each clip, begin clear, advance in 1 ms steps, feed each label change at its
 
 Use the controller's own decision timeline. A historical capture of Sensors/beamRaw, if available, can establish the order of captured edges using bootId, seq, uptimeUs, source and skippedSlots. Its latest retained value cannot reconstruct prior traffic. Passage debug was off on the recorded entrance display. Even with it enabled, an ignored start while the detector stays in Waiting can have no completed passage record.
 
-For missing evidence, retain a bounded trace of stable A/B changes, the current A start and hold setting, previous and next phase, ignored-start reason, qualification, B release and count disposition on the device clock. The foreground already receives the stable levels and phase in each Scan. Keep network and SD work out of the pin task. Preserve the separate raw timestamps for comparison.
+The new RAM history addresses the original recommendation to retain a bounded trace of stable A/B changes, the current A start and hold setting, previous and next phase, ignored-start reason, qualification, B release and count disposition on the device clock. The foreground already receives the stable levels and phase in each Scan. Keep network and SD work out of the pin task. Preserve the separate raw timestamps for comparison.
 
 Require an independent continuous 950 ms A interval, forward direction and a distinct B cycle per count. Test reverse, short A, held A with repeated B, true close followers and prolonged stops. Keep the current Gate behavior as a control. Do not add to official totals from the screen observations.

@@ -52,6 +52,10 @@ void refreshWindow() {
 
 void pollCarPins() {
     const uint32_t at=millis();
+    // Pack a diagnostic flag in the existing scan byte. A long pause
+    // between physical polls can hide a stable edge from this task.
+    static bool delayed=false;
+    if(at-live.last>=debounceMs) delayed=true;
     const bool first=digitalRead(firstBeamPin);
     const bool second=digitalRead(secondBeamPin);
     pinsIn.read(first,second,at,debounceMs);
@@ -74,7 +78,9 @@ void pollCarPins() {
     // Apply backpressure only if the loop has fallen a full buffer behind.
     // Loops delayed by SD or network work cannot overwrite an accepted car.
     while(pos-readCount.load(std::memory_order_acquire)>=scanCapacity)vTaskDelay(1);
-    scans[writeSlot]={at,static_cast<uint16_t>(wait),static_cast<uint8_t>(a | (b<<1)),live.phase};
+    const uint8_t levels=static_cast<uint8_t>(a | (b<<1) | (delayed<<2));
+    scans[writeSlot]={at,static_cast<uint16_t>(wait),levels,live.phase};
+    delayed=false;
     writeSlot=(writeSlot+1)%scanCapacity;
 
     setLiveIdleOwnership(live.active() || live.finished);
@@ -193,6 +199,7 @@ void datedSample(const Scan& sample) {
     const bool a=sample.levels&1U,b=sample.levels&2U;
     // Consume exactly the phase chosen by the pin loop. No second vote.
     dated.observe(a,b,at,minimumMs,sample.wait,sample.phase);
+    dated.slowPoll=(sample.levels&4U)!=0;
     settling=dated.finished && dated.accepted;
     if(settling){settlingAt=at;applied=false;}
     consumeLiveSample(at,a,b,dated);

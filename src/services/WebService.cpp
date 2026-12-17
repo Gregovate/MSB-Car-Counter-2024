@@ -377,6 +377,19 @@ void setupServer() {
         request->send(200, "text/plain", THIS_MQTT_CLIENT);
     });
 
+    // Keep a short decision history available even with passage debug off.
+    // Only this HTTP reader formats the rows. No SD, MQTT or reset actions.
+    server.on("/diagnostics/passages", HTTP_GET, [](AsyncWebServerRequest *request) {
+        auto* response=request->beginResponseStream("text/plain");
+        if(!response || !writePassageTrace(*response)) {
+            delete response;
+            request->send(503,"text/plain","Passage trace unavailable. Retry.");
+            return;
+        }
+        response->addHeader("Cache-Control","no-store");
+        request->send(response);
+    });
+
 
     // ----------------------------
     // Elegant OTA

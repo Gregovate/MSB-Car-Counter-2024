@@ -163,7 +163,7 @@
   "publishPassageDebugState": "94c1181d2603694c454239fe218de6984923a0ebf12d40530ff31ceee9e0fccb",
   "resetPassageDebugConnection": "6569e81646ded2ead73d8123a3999aa456a882931bed1bda54903f71f5d75787",
   "handlePassageDebugCommand": "db5360c17c7e9385542d4c558da92b4e917350ea082b8e14d4e08a6822e99bae",
-  "processBeamSample": "a4bf02b6415bd1aefb059c6ba65b6c3d9dd1d81359834a96b8bf5e413dc04c1b",
+  "processBeamSample": "6f6f80d17b7ba9652bfe294de5995fe7180a98415ffbdfd32173b2b7d4aebf7e",
   "vehicleArchFeedbackActive": "fa471abe1d9a6319ab119b71967c5452684cd66a199daff9fb147a0b03199403",
   "detectCar": "5b93f12da0b8d245f91914c218f02e654d17e3bb39a7e07d3c0e7718f7f70dfa",
   "resetBeamDetectorAfterLoss": "04b2c18ac14beb64e9bb5c0ee6f4a36d3c19a1438293be47d559fc49681a429a",
@@ -171,7 +171,7 @@
   "changeDirectory": "c48d9632ce990c441ba41387b94668f7c94b14126fc031d617026ace4da09914",
   "deleteSDFile": "471d9b3bbaf5b6633fa47ea2c63d1e2bfe23bdc4bd538280784adf3339ab353e",
   "renameSDFile": "e6d8fe3eb12eb832ea366cefbef0b25db5cfad95e26b4ecb74adcd9e27b23082",
-  "setupServer": "9e10452dfb528d1ab8dcf1167bb06c36a28e83c17cebc23ec5bfac52bc4eade2",
+  "setupServer": "8425013d21feb82f995a2f5810c9acf8b65f484065c02a719e80dce46b05e350",
   "resetSessionRam": "8533c8ff93cca783aa17a683394c4d527a015be2e9e4832ac1df64e73af79ca4",
   "officialDailyPassages": "14c3c5c62a1d0f5e97d7dc1d862c2f2e974ddd6e1ab3842d6004b9419a8ed3e7",
   "validSession": "a0ff869470e1dfb0fd2fd6d063fb9def8907d6f08584bbb38cc1a84d1e202c18",
@@ -238,7 +238,7 @@
   "serviceConnectedBroker": "b4e6488cd67564a59e07e4b8fdf27cf2ee3863052a9a9f054bf423898a0f83a3",
   "resetAccountingPassageAfterLoss": "04b2c18ac14beb64e9bb5c0ee6f4a36d3c19a1438293be47d559fc49681a429a",
   "reconcileDisplay": "0bd7231147df82a003a9d5122b027bf56db0a032f2745f6d324cfc8b59c87a12",
-  "datedSample": "1b11fea69ad05719e81565ecd12769a5f48d7aaab04efbd32d7d80066d673c36",
+  "datedSample": "28149f4d35a50e4452af3c7e29c6b9001540f608c73a52bd482fc1be805767b9",
   "journalArchiveBusy": "63a88b215a919b232df4ad8784f9038ea6b6eeb1f9605dd0bb8ff5f43f24cd63",
   "startPresentationReader": "ddd2bdc837981ac9016fe4769fb6ff81002abdf2886d8446bbe4b9a56b77d7ad",
   "captureWaitSetting": "60f0c06763da49145f31376155da60270740148f0e267e7f6ee509625bcd623f",
@@ -284,5 +284,7 @@
   "serviceRolloverSettings": "37b720e38e20bcdaa786f306e369db3de6c03f10b70d29ae663402026d1ca68b",
   "invalidateShowSummaryForDate": "c409f19e5d62a0ecdde3c0f11df54b70e53b017cdbffd1a2a349628db5722cd8",
   "nextRawBeamSample": "914bcc77befe6e90b828f8ee648aa4ab417de361637751508cff02660f504144",
-  "pollCarPins": "908f8c386cb65530bbcd64b9b4790cebcc7fa89da632fdbbbac13b0d5177e06e"
+  "pollCarPins": "b4e3145b8bc5187af5ad9571eaffe6bcae377a4fd395eca8c963c6fd4e3e186c",
+  "rememberPassage": "49682a56ae13a3758d45e77448ac8d2ab85028efb65e817af0da8b1c82aebc1f",
+  "writePassageTrace": "befec11f460ed941bdf9bfc2b34489a8e0bccfe13e8971c88ba1f83bc5c88786"
 }

@@ -21,8 +21,8 @@
   "tests/test_file_manager.py": "7bb3b33f2b08d787661bd8862a6b13de823fc89807c81fb9a570a10d78258a96",
   "tests/test_count_recovery.py": "93e337ab33b90d1b556e28511ddeb5f454fd1de571d77cd0f85366be22298c43",
   "tests/test_sd_display.py": "3978dd8c6e00152aa1f293d9f7d5eb267ffb7d21eeb4644ffd3d3427e1bd4b21",
-  "src/services/LivePassage.cpp": "6d21de4f118d8694f5211135956e3fc0b83cef719bf2793b3695babdb97d75f5",
-  "include/traffic/LivePassage.h": "600616ee1ff7cea0fe6ef6c7ac1d7894cd5ef750e800994171804dc602522db3",
+  "src/services/LivePassage.cpp": "10ff823c0d8ce0a840fd985cfcbdb90bfaadad9d764f0f9def0652522ceb6bec",
+  "include/traffic/LivePassage.h": "bdfd7d3e1df40f85bf59255b0aaf0d266a402ded54a2b44200b022f6e13b9424",
   "include/traffic/DisplayService.h": "cf667652b42f6688d5e61481083da83e4a0c99184810d7838fbcede3a633e8bd",
   "src/services/CarDec4Boot.cpp": "0953ad6fc2fe33fc87728bd3fcf7a190a42797905297411e314dca4f36391084",
   "include/traffic/CarDec4Boot.h": "84eeb43b309adf342816fe03ce6a242b76c452e727d9a22702300a78e1398ca5",
@@ -34,5 +34,7 @@
   "tests/test_counter_parity.py": "c2d249983f62699813cd7055e4a16323ebc02fef1092624d755d4304e99f26d5",
   "tests/car_2025_reference.inc": "d7f9f7d0eaa4fca26375052b8525d8e3812338779479a22a6f50d4bc90e7540f",
   "tests/test_dec13_rearm.py": "4f080e837e83e175fe49c1419b6dca5994b458b8832e00b226de5c8e2b9d6ac2",
-  "tests/test_detector_integration.py": "6c56149d75fdd60fa6b5bf2e5081cb4976dfe45cdbbf3a88e4167bfc9198cbbd"
+  "tests/test_detector_integration.py": "ded9da20228e2211caeff0bc580fdbade5e412bb9bfbec101ec7b671b266c87d",
+  "tests/test_car_rush.py": "78acaab5b24695864fcbc2fb900b4706f8c10230ba75fd4ede341e43e13e0969",
+  "tests/replay_dec16_dashboard.cpp": "e00378b0ec729fac8fe73963af50970ecb0a0fd71989cd2a6cc1adcd4f1ecc19"
 }
