@@ -176,11 +176,49 @@ void run(const char* clip, const std::vector<Window>& windows, unsigned wait) {
     if(red) std::printf(", red intervals %u",red);
     std::puts("");
 }
+
+// The recording cannot tell a split B pulse from two vehicles on its own.
+// Give the synthetic cases explicit ground truth and keep them separate
+// from the screen observations. Times are milliseconds, end exclusive.
+struct Pulse {
+    unsigned from, until;
+    bool high(unsigned t) const { return from<=t && t<until; }
+};
+
+bool checkCarControls() {
+    struct Case {
+        const char* name;
+        Pulse a1, a2, b1, b2;
+        unsigned expected;
+    };
+    const Case cases[] = {
+        {"B first", {900,3150}, {}, {500,2900}, {}, 0},
+        {"one vehicle, held A and split B", {500,5500}, {}, {900,2100}, {2700,4600}, 1},
+        {"A short by 1 ms", {500,1449}, {}, {900,2100}, {}, 0},
+        {"A exactly 950 ms", {500,1450}, {}, {900,2100}, {}, 1},
+        {"two distinct A and B cycles", {500,1800}, {2350,4000}, {900,2100}, {2700,4600}, 2},
+    };
+    bool passed=true;
+    std::puts("\nSynthetic Car controls at 950 ms (independent of screen totals)");
+    for(const auto& c:cases) {
+        traffic::CarPins pins;
+        traffic::CarDetector car;
+        unsigned count=0;
+        for(unsigned t=0;t<6100;++t) {
+            pins.read(c.a1.high(t)||c.a2.high(t),c.b1.high(t)||c.b2.high(t),t,debounce);
+            car.update(pins.a,pins.b,t,minimum,950);
+            if(car.finished && car.accepted) ++count;
+        }
+        std::printf("%-34s expected %u, got %u\n",c.name,c.expected,count);
+        if(count!=c.expected) passed=false;
+    }
+    return passed;
+}
 } // namespace
 
 int main() {
     // Same hold on both sides to isolate differences in the algorithms.
-    // Only the Car detector enforces continuity for that interval.
+    // The December 16 Car detector requires a continuous interval.
     for(unsigned wait : {950U,500U,100U}) {
         std::printf("\nSimulated delay %u ms\n",wait);
         std::puts("source      pre   offset shown  Car  Gate  last Car result (simulation)");
@@ -188,4 +226,5 @@ int main() {
         run("later-Car",laterCar,wait);
         run("later-Gate",laterGate,wait);
     }
+    return checkCarControls() ? 0 : 1;
 }
