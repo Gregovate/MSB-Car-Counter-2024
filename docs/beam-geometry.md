@@ -71,3 +71,17 @@ The firmware mechanisms above are demonstrated; exact assignment of a missing/ex
 Investigate/repair loss of captured transitions in Car's authoritative decision path, passage ownership through within-vehicle interruptions, and explicit rejection timing. Preserve immediate arch/OLED feedback without replaying historical lamp flashes. Test distinct following vehicles with and without sampled A gaps, single-vehicle B interruptions, short forward crossings, trailers, reverse movement, stalled sampling, flash writes, and stopped vehicles. Do not copy Car's held-A fallback into Gate or introduce an arbitrary clear delay as an untested fix.
 
 This investigation changes documentation only. No firmware, timing settings, counts, or live devices were changed.
+
+### Field constraint and regression isolation — December 17 follow-up
+
+Greg confirms that vehicles start and stop, there is always a physical gap between cars, and with approximately 28 inches between beams the two-vehicle-overlap explanation does not describe this installation. Do not treat synthetic X-at-B/Y-at-A scenarios as evidence of the observed failures. A retained or repeatedly used A activation in software can be stale or fragmented input from a single vehicle; it is not proof that two cars physically occupied the detection zone.
+
+Greg reports four consecutive days of perfect Car counts followed by deterioration. The exact four dates and their installed firmware have not yet been established in this investigation. Do not assign dates from inference.
+
+The existing December 13 incident document records an HA-requested Car setting change from 300 to 925 ms at 19:11:31 on December 12. That changes the qualification boundary; it is a candidate contributor, not proof of a specific missed vehicle. The December 17 examples showing total pass 1111 or 22455 ms do not establish a sub-925/950 ms rejection. Verify the applied setting and individual input sequence before blaming that boundary.
+
+Car commit 118391d635e4bea25f1be769874bd58dcbeaee0b (2026.12.14.3, December 14 local) replaced the captured-history decision input with direct GPIO polling and introduced/retained held-A reuse as its fallback. The December 12 source e43a3f27820c5096ca3083a7d09be91cb45b3d67 used servicePresentationCapture(...,liveSample) and serviceBeamCapture(...,datedSample); current .3 polls GPIO and replays already-made decisions. This is a concrete architecture change, not evidence that it initiated the earlier December 13 failure.
+
+Repair acceptance: one count for each independently observed forward vehicle, including starts, stops, and long pauses; no extra count from within-vehicle interruptions; a genuine inter-car clear gap must survive capture, filtering, decision, and reporting. Retain timestamped captured transitions through flash/storage/OLED stalls. Do not substitute a guessed cooldown, arbitrary extra hold, overlap requirement, or blanket timer reduction for diagnosis. Preserve immediate physical arch/count feedback without replaying old lamp transitions. Gate's working detector is the comparison control, not a target for an unproven change.
+
+Next source work must isolate the last field-accurate version/configuration, then reproduce the regression against it and prepare a focused Car candidate. Firmware and settings remain unchanged by this documentation. Passing synthetic tests does not certify 100% field accuracy; independent vehicle-to-accepted-event reconciliation is required.
