@@ -33,3 +33,41 @@ On flat pavement, subtract the passenger-side height from the driver-side height
 | Beam B height at lane center | 39″ | 38.25″ |
 
 The December 16 entrance recordings predate the Car adjustment. Use a separate dated entry for any future change so recordings can be matched to the installation in use at the time.
+
+## December 17 firmware investigation
+
+Reviewed source: Car main at 4e489edb170af98dbcb6fc104a9fac5e64e261b7 (FWVersion 2026.12.14.3), Gate main at 1ac9b658959ea0007aa17d51107e715acc2f549f. This identifies reviewed source, not an independently read running-device version.
+
+The December 17 recording was reconstructed from six verified ZIP parts, 1,234,239,948 bytes; SHA-256 9659d4901686c01f8d00823367963b879a4aff7acdb435a691a1595568fd51e9. Source video: https://drive.google.com/file/d/1rSP-92ozHPwLs7vas7F-A730B9Bx9-fD/view
+
+### Confirmed source behavior and native reproductions
+
+1. **First B-clear completes Car.** In Car's `CarDetector::update()` (include/traffic/LivePassage.h), BothHigh moves to Detected when B is low. The next scan returns to Waiting and accepts. LivePassage.cpp turns green on acceptance. A does not have to be clear, and a qualifying interruption inside a single vehicle is not distinguished from its rear clearing. This explains the mechanism for early green/counting; the video alone does not prove the electrical cause of a specific B-clear.
+
+2. **Car can reuse a held A after an accepted B cycle.** Waiting tests the current A level rather than requiring a fresh trip. Using the actual unmodified production headers with 1 ms sampling, 50 ms CarPins debounce and 100 ms minimum:
+   - Raw A high from 100 through 2999 ms.
+   - Raw B high 300–1399 ms, low 1400–1459 ms, high 1460–2699 ms.
+   - Car with 950 ms setting: TWO accepted counts (1451 and 2751 ms).
+   - Gate PassagePolicy with 100 ms setting: ONE accepted count; repeated activation rejected as A_ALREADY_USED.
+   This reproduces a single occupied-A passage with a 60 ms B interruption counting twice on Car. It is not a measurement of the December 17 beam waveform.
+
+3. **Car's configured A-age threshold can reject an entire forward crossing.**
+   - Raw A high 100–799 ms; B high 400–999 ms; same debounce/minimum above.
+   - Car at 950 ms: ZERO counts, B_CLEAR_BEFORE_A_DELAY; observed A-to-completion 900 ms.
+   - Same Car code at 500 ms: ONE count.
+   - Gate policy at 100 ms: ONE count.
+   Native g++ build used -std=c++17 -Wall -Wextra -Werror; all expectations passed. Threshold settings remain HA-owned; this test does not authorize blindly lowering them or adding an overlap hold.
+
+4. **Captured evidence is not Car's counting input.** Car LivePassage.cpp pollCarPins() calls digitalRead and CarPins.read before CarDetector.update. Its servicePresentationCapture sink is empty. The foreground replays only decisions already observed by this polling worker. Gate VehicleDetector.cpp instead calls serviceBeamCapture(debounceDelay, processBeamSample). Consequently a complete beam transition occurring between Car polls can be lost to counting even if the raw IRAM capture recorded it successfully. A foreground backlog buffer cannot reconstruct an input the worker never observed. Zero capture drops does not establish zero missed Car transitions. Flash/cache stalls, OLED/display locking and a full decision buffer are possible sources of polling pauses; none is proven to have occurred at either video incident.
+
+### What the video establishes
+
+At about dashboard 5:10:23 PM, count changes 47 to 48 with A-to-B 828 ms and total 1111 ms while a white SUV is still crossing. Later the next vehicle produces 49. Near 5:05:25, count 23 likewise precedes full visible clearance; A-to-B 22248 ms and total 22455 ms were displayed. Those timing differences are not direct raw B pulse measurements: the completion adds detector scans and publication timing.
+
+The firmware mechanisms above are demonstrated; exact assignment of a missing/extra count to each physical vehicle remains unresolved. Dashboard raw beam entities and accepted count publications come through different observation/publication paths. Do not promote a frozen dashboard count beside a moving car into a confirmed miss without accounting for an earlier acceptance. Earlier preliminary video-only assertions of a specific dark vehicle being missed were too strong.
+
+### Repair constraints
+
+Investigate/repair loss of captured transitions in Car's authoritative decision path, passage ownership through within-vehicle interruptions, and explicit rejection timing. Preserve immediate arch/OLED feedback without replaying historical lamp flashes. Test distinct following vehicles with and without sampled A gaps, single-vehicle B interruptions, short forward crossings, trailers, reverse movement, stalled sampling, flash writes, and stopped vehicles. Do not copy Car's held-A fallback into Gate or introduce an arbitrary clear delay as an untested fix.
+
+This investigation changes documentation only. No firmware, timing settings, counts, or live devices were changed.
