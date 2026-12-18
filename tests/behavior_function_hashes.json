@@ -83,7 +83,7 @@
   "failInspection": "019d845ee5bc0d501e4f087a4e55e9802be4603d221fdc9c4ec9d11e96b7d0d1",
   "inspectionJson": "5aab449e364df95cc28cd49daef0bfa1b013d23156da723dd55bbe4f3d153865",
   "setupJournalInspection": "87313a3b43a8675d74e7ce2ad23e3aee1403c34c26b4557de614342526e71432",
-  "serviceJournalInspection": "2ba6869b37e484b880add102605f106d8539a06afdf62a8438c7b410aea485f8",
+  "serviceJournalInspection": "8549ba83cfa37974fe2a71126bde2bf54f8811d78bca033bce20e7749ee11e54",
   "reportProvision": "682cd771b9dacfd6beebfebc3682472c36bd5da0807ef22a2d8356ba8e775771",
   "exactProvisionLayout": "5b0e56570b06ebd864e14a368cfceed04ce4aa6e1b1f8c6b33bd0d0ba0bd59a0",
   "currentSdBaselineVerified": "3d1eb004ea6584996658b2f97b1c538e1ef1ba44e9e60ec1ed5f1ddf7ced34be",
@@ -241,11 +241,11 @@
   "setTrafficVehicleEvent": "deb716c55e0f9fac458ecfbab90ed27207b00c92021873731120550394a6091c",
   "appendTrafficSnapshot": "84b019ce0caa3165b9de504ec3217bf1a48ff306999e6edc72e54e556f698b04",
   "appendUndatedTraffic": "f9343792dd55d66691a87f477195d39073c17b838b06eaa94337e5c161942516",
-  "journalArchiveBusy": "63a88b215a919b232df4ad8784f9038ea6b6eeb1f9605dd0bb8ff5f43f24cd63",
+  "journalArchiveBusy": "b84d8c845e4a7f2c340d8dbe59fa4de8751b5ae3338ae235cf2ecdecb89a4214",
   "publishTrafficJournalHealth": "3be31c4f1720a43885af39287541306e6a9e68cf973fa6c240e8c83bb27c95fc",
   "verifyMixedPatrolBank": "464aa297cb90b1136b676b904a16934a3a33ba540fdbb508cb2a892b1c96b0bc",
   "servicePrebootPassageAudit": "4e7ea128547b1b5a7158a9bcdf48561511f4312f7a34a911cd6a00557e9a9e4d",
-  "serviceCleanNight": "0de6d47d29c8a08ebf1e22715a7526f6fb1bde330a4db7a144ba80e368fbaf85",
+  "serviceCleanNight": "ec54a2ddc712ffae707a3b57b21894fd8f058211c86674a74ec72169b54fdb20",
   "serviceTrafficJournal": "9a8df7d4f1021b7f827f9779633c4a77773d57bd948d19ea1442243ac40abf02",
   "carryJournalPending": "0b3253c59f29d9b0fc748f8fe37977b6586b486d8c88592f2d15a64ef53dda7b",
   "appendTrafficCorrection": "4572c278ab82b7339688853e53a53856919c62f7fb18a64632819b1e53b9faae",
@@ -296,5 +296,8 @@
   "begin": "01fdcb2ddeaabd50adc36f3b816b94f5c4bfdb7672b4f20c6502221f68021ff2",
   "routes": "8253c5f6b795b5b2cac6387891c2e2fed1c8024da3f2fad448afb53bf5aa3aa4",
   "probeHold": "2eb279de7c852a001b46dae02bbf07d58c10274c9e67aacaeedee7c8d8dd6602",
-  "formatTimeStatus": "7bd7ef5a66f8f051357089c68b321dd9fcb142682d95bf12c01f3610761f1117"
+  "formatTimeStatus": "7bd7ef5a66f8f051357089c68b321dd9fcb142682d95bf12c01f3610761f1117",
+  "carImageState": "d9588fc9cdb54ff627bec5484db379f121055ac8ade7315eaedae0f7e919768d",
+  "serviceCarImage": "8d7c887e74703bf21d8211983906c1f7337152f8fa769d2ca0de122b8ebabbb2",
+  "carImageBusy": "164048ce0052b06abb6a136fb3fc2185c8b3e984c01a984116ea6efe77090fa4"
 }

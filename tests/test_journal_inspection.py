@@ -15,6 +15,7 @@ class JournalInspection(unittest.TestCase):
 #include <string>
 #include <vector>
 #include <algorithm>
+bool incidentImage=false;
 constexpr uint32_t inspectionBytes=1048576,blockBytes=4096;
 enum InspectionStage {Waiting,Copying,Verifying,Complete,Failed};
 std::atomic<const char*> inspectionFailure{"NONE"};
@@ -53,6 +54,7 @@ int main(){
  health="OK";serviceJournalInspection();assert(!attempted && disk.empty());health="FOREIGN_DATA_PRESERVED";
  run();assert(inspectionStage==Complete && disk.at(backupPath)==flash && flash==original);
  assert(backupHash==extendHash(2166136261U,flash.data(),flash.size()));
+ reset();health="OK";incidentImage=true;run();assert(inspectionStage==Complete && disk.at(backupPath)==flash);
  reset();shortWrite=true;run();assert(inspectionStage==Failed && !disk.count(backupPath) && flash==original);
  reset();sourceFail=4096;run();assert(inspectionStage==Failed && !disk.count(backupPath) && flash==original);
  reset();corruptRead=true;run();assert(inspectionStage==Failed && !disk.count(backupPath) && flash==original);

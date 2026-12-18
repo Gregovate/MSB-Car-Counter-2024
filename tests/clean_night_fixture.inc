@@ -69,6 +69,7 @@ struct Worker:Archive {
  bool storeVerified(const JournalRecord& r){++copies;return !refuse && Archive::storeVerified(r);}
 } archiveWorker;
 POLICY_SOURCE
+int carImageState(){return -1;}
 WORKER_SOURCE
 void reopen() {
     assert(journal.open(true));bootThrough=journal.sequence();

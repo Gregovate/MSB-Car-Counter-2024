@@ -99,13 +99,28 @@ void setupJournalInspection() {
     });
 }
 
+// Only the foreground journal policy can request a healthy flash image.
+// No web or MQTT command can arm this one-time backup.
+static bool incidentImage=false;
+bool carImageBusy() {
+    const unsigned stage=inspectionStage.load(std::memory_order_acquire);
+    return incidentImage && (stage==Copying || stage==Verifying);
+}
+int carImageState() {
+    const unsigned stage=inspectionStage.load(std::memory_order_acquire);
+    if (!inspectionLayout || stage==Failed) return -1;
+    if (!incidentImage && stage!=Waiting) return -1;
+    incidentImage=true;
+    return stage==Complete ? 1 : 0;
+}
+
 void serviceJournalInspection() {
     unsigned stage=inspectionStage.load(std::memory_order_relaxed);
     if(stage==Complete || stage==Failed)return;
     if(stage==Waiting) {
-        // No backup writes during healthy journal operation. The evidence stays
+        // Only a specific incident or foreign data permits copying. Flash stays
         // unchanged; there is deliberately no initialize/erase endpoint here.
-        if(attempted || !inspectionLayout || strcmp(trafficJournalHealth(),"FOREIGN_DATA_PRESERVED") || !sdAvailable || !countsReady())return;
+        if(attempted || !inspectionLayout || (incidentImage ? strcmp(trafficJournalHealth(),"OK") : strcmp(trafficJournalHealth(),"FOREIGN_DATA_PRESERVED")) || !sdAvailable || !countsReady())return;
         attempted=true;
         if((!SD.exists(inspectionFolder) && !recordingMkdir(inspectionFolder)) || SD.exists(backupPath) || SD.exists(pendingPath)){failInspection("SD_DIRECTORY_OR_NAME_CONFLICT");return;}
         inspectionFile=recordingOpen(pendingPath,FILE_WRITE);

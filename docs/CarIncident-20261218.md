@@ -1,0 +1,11 @@
+# Car field build 2026.12.18.5
+
+Greg authorized retiring the old Car journal for incident 1709680824. This dedicated branch is a one-time exception to the shared policy. Keep it out of Gate and the general firmware branch. No changes to detection, OTA layout, RTC, reset policy or season totals.
+
+Use only before the Dec 18 show while the counter is idle and still reports this incident, floor 15, cleanThrough 12144 and season 13246. Installing this build starts automatic backup and reclamation without a Home Assistant acknowledgment. The controller must have the Nov 27 session, a valid current Dec 18 checkpoint and the original WRITE_VERIFY_FAIL hold. The window closes at 16:30 Wisconsin time. Allow time before cutoff. Never flash during traffic.
+
+The inspection worker copies both flash banks to one 1 MiB file under /CC/2026/TrafficJournalInspection, reopens the pending file and compares every block with the source before renaming it. COPY starts at COPYING_CAR_IMAGE. After successful readback, card identity and SD count checks, the exact covered interval is recorded in the existing receipt for bank release. This is backup evidence only. It does not prove historical CSV completeness or repair the SD card. Preserve the image. Individual event files are not generated for the remaining interval. Existing files remain untouched.
+
+The normal sector retirement routine keeps the newest snapshot in the other bank. It then rotates to one checkpoint, including the pending balance. If traffic changes the sequence during backup, the clock moves outside the window, verification fails or a new storage fault occurs, this exception cannot authorize release. Normal recovery may resume. Do not force a reset or delete SD files.
+
+Check /diagnostics/journal for backupStatus VERIFIED. Download /diagnostics/journal-backup before reboot if a local copy is needed. Check /occupancyJournal for incident 0 and the file manager for about 3249 free records, journal OK, unchanged season and daily totals allowing for new traffic. A pending event warning remains independent. A power interruption before the receipt commits leaves ordinary recovery in force. After commitment the existing bank retirement protocol applies.

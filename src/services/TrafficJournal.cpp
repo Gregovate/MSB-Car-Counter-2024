@@ -7,6 +7,8 @@
 #include "traffic/OccupancyPage.h"
 #include <Preferences.h>
 
+int carImageState(); // JournalInspection.cpp owns the block buffers.
+bool carImageBusy();
 namespace {
 traffic::Esp32JournalPartition partition;
 traffic::JournalStore<traffic::Esp32JournalPartition> journal(partition);
@@ -254,7 +256,7 @@ bool appendUndatedTraffic(uint32_t pending) {
     vehiclePending=false;durable=result==traffic::JournalAppend::Durable;health=storeHealth();
     return durable;
 }
-bool journalArchiveBusy() { return archiveWorker.busy() || passageAudit.busy(); }
+bool journalArchiveBusy() { return carImageBusy() || archiveWorker.busy() || passageAudit.busy(); }
 void publishTrafficJournalHealth() {
     const String base=String(topic_base_path)+"/System/";
     publishMQTT((base+"journalHealth").c_str(),health,true);
@@ -387,6 +389,54 @@ bool servicePrebootPassageAudit() {
     return true;
 }
 
+// GAL 2026-12-18. This field build is limited to the operator-selected
+// Car incident. A verified complete image replaces per-record files for
+// this interval only. It does not certify CSV completeness or change counts.
+bool serviceCarImage() {
+    static uint32_t endpoint=0, generation=0;
+    if (clean.incident!=1709680824U || strcmp(clean.reason,"WRITE_VERIFY_FAIL") ||
+        strcmp(root(),"CC") || session.floor!=15 || session.date!=20261127 ||
+        clean.through!=12144 || !opened || !guardLoaded || guardBroken ||
+        !countsReady() || !sdAvailable || !rtcReady || closingThrough ||
+        journal.retiring() || journal.health()!=traffic::JournalHealth::Ready ||
+        !journal.snapshot() || journal.snapshot()->date!=20261218 ||
+        journal.snapshot()->show!=13246 || journal.sequence()<12381 ||
+        !journal.pendingCheckpointReady() || journal.pendingCount()>1 ||
+        journal.oldestRetainedSequence()<session.floor || currentTimeMinute>=990 ||
+        showStartMin!=1020 || officialShowNow()) return false;
+    if (rtc.lostPower()) return false;
+    const auto t=rtc.now();
+    if (!t.isValid() || t.year()!=2026 || t.month()!=12 || t.day()!=18 ||
+        t.hour()*60U+t.minute()>=990U) return false;
+    if (hourlyCsvBusy() || archiveWorker.busy() || passageAudit.busy()) return true;
+    if (!endpoint) {
+        if (!productionCardMatches() || !persistCountState() || !verifyCurrentSDCheckpoint() ||
+            guardBroken || clean.incident!=1709680824U) return false;
+        endpoint=journal.sequence(); generation=probeGeneration;
+    }
+    const int image=carImageState();
+    archiveHealth="COPYING_CAR_IMAGE";
+    if (!image) return true;
+    // Never stretch the authorization across a new count or storage fault.
+    if (image<0 || endpoint!=journal.sequence() || generation!=probeGeneration) return false;
+    if (!productionCardMatches() || !verifyCurrentSDCheckpoint() || guardBroken ||
+        clean.incident!=1709680824U || generation!=probeGeneration) return false;
+    const auto previous=clean;
+    clean.first=journal.oldestRetainedSequence();clean.through=endpoint;
+    clean.reviewedThrough=endpoint;clean.incident=clean.affectedThrough=0;
+    clean.reason[0]=0;clean.tailEnd=clean.tailLength=clean.tailHash=0;
+    if (!saveSDGuard()) {
+        clean=previous;archiveHealth="SD_RECOVERY_STATE_UNAVAILABLE";return true;
+    }
+    journal.retainReviewedBalance(endpoint);
+    guardDirty=false;finishRecoveryBeforeOpening=true;
+    trackedFrom=endpoint+1;readyToReview=0;recoveryCursor=endpoint;
+    checkedBankGeneration[0]=checkedBankGeneration[1]=0;
+    archiveHealth="CAR_IMAGE_VERIFIED";
+    publishMQTT((String(topic_base_path)+"/System/sd/health").c_str(),"OK",true);
+    return true;
+}
+
 void serviceCleanNight() {
     static decltype(journal)::ReclaimProgress progress{};
     static uint32_t lastService=0;
@@ -394,6 +444,7 @@ void serviceCleanNight() {
     static uint32_t scanningIncident=0;
     static traffic::JournalRecord record{};
     loadSDGuard();
+    if (serviceCarImage()) return;
     if (servicePrebootPassageAudit()) return;
     if (scanningIncident != clean.incident) {
         scanningIncident=clean.incident;haveRecord=false;progress={};archiveWorker.invalidate();
