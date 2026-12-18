@@ -239,14 +239,14 @@ void rememberPassage(uint32_t at) {
     const bool occupied=passage.active() || passage.finished;
     const bool ignored=!occupied && levels!=0;
     const bool unusual=passage.slowPoll || (passage.finished && !passage.accepted) ||
-        (passage.started && passage.resumed) || (ignored && passage.b);
+        (passage.started && passage.resumedApproach) || (ignored && passage.b);
     const char* note=passage.finished ? passage.reason :
         passage.started ? passage.order :
         passage.phase==Detector::BothHigh ? "QUALIFIED" :
         passage.phase==Detector::Detected ? "B_RELEASE" :
-        passage.phase==Detector::FirstHigh ? (passage.secondA ? "QUEUED_A" : "CHECK_A") :
+        passage.phase==Detector::FirstHigh ? (passage.queuedA ? "QUEUED_A" : "CHECK_A") :
         !levels ? "CLEAR" : !passage.b ? "A_HELD" : passage.a ? "NO_FORWARD_START" :
-        passage.recentA ? "B_AFTER_A_GAP" : "B_WITHOUT_START";
+        passage.recentApproach ? "B_AFTER_A_GAP" : "B_WITHOUT_START";
     const uint32_t high=(passage.a || (previous&1U)) ? at-passage.aSince : 0;
     TraceRow row={0,at,high,totalDailyCars,note,
         static_cast<uint16_t>(occupied ? passage.detectDelay : 0),
@@ -302,22 +302,25 @@ void processBeamSample(uint32_t now,bool rawA,bool rawB) {
     stableFirstBeamState=rawA;stableSecondBeamState=rawB;
     firstBeamState=stableFirstBeamState;secondBeamState=stableSecondBeamState;
     if(!livePassagesEnabled()) {
-        const bool red=passage.qualified;
-        passage.slowPoll=now-passage.last>=debounceDelay;
+        const bool red=passage.active() && passage.qualified;
+        // Gate leaves last at the last active event while idle.
+        static uint32_t lastPoll=0;
+        passage.slowPoll=lastPoll && now-lastPoll>=debounceDelay;
+        lastPoll=now;
         passage.update(firstBeamState,secondBeamState,now,minActivationDuration,waitDuration);
         // A failed worker launch leaves the foreground responsible for the
         // physical lamps as well. Never drive outputs during early setup.
-        if(livePassageStartFailed() && (red!=passage.qualified || passage.started)){
+        if(livePassageStartFailed() && (red!=(passage.active() && passage.qualified) || (passage.started && !strcmp(passage.reason,"PENDING")))){
             stopIdleArchPattern();
-            digitalWrite(greenArchPin,passage.qualified?LOW:HIGH);
-            digitalWrite(redArchPin,passage.qualified?HIGH:LOW);
+            digitalWrite(greenArchPin,passage.active() && passage.qualified?LOW:HIGH);
+            digitalWrite(redArchPin,passage.active() && passage.qualified?HIGH:LOW);
         }
     }
     if(passage.started) {
         // With A occupied at the preceding B release there was no all-clear
         // interval. The previous car's idle time must not leak into this row.
         // A recovery keeps the clear time before the original approach.
-        if(!passage.resumed)clearBeforePassage=previouslyClear ? now-bothClearAt : 0;
+        if(!passage.resumedApproach)clearBeforePassage=previouslyClear ? now-bothClearAt : 0;
         ++passageSequence;passageCountBefore=totalDailyCars;
         // A second A trip can predate the scan that finished X.
         if(passageDebug) setCountEventMillis(passage.start);
@@ -387,7 +390,7 @@ void detectCar(){
         publishCurrentBeamLevels(false);
     }
 }
-// Interrupt history is used only for raw telemetry on Car.
+// The live reader handles loss. Raw telemetry cannot reset counting.
 void resetBeamDetectorAfterLoss(){}
 
 // Give a moving car priority until B clears. A stopped vehicle must still

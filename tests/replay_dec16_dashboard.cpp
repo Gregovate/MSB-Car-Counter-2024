@@ -116,6 +116,11 @@ struct Replay {
 
     auto gateSink(unsigned wait) {
         return [this,wait](uint32_t at, bool a, bool b) {
+            car.update(a,b,at,minimum,wait);
+            if(car.finished) {
+                carReason=car.reason;
+                if(car.accepted) ++carCount;
+            }
             gate.update(a,b,at,minimum,wait);
             if(gate.finished && gate.accepted) ++gateCount;
         };
@@ -124,12 +129,6 @@ struct Replay {
         auto sample=gateSink(wait);
         if(!now) timeline.edge(0,false,false,debounce,sample);
         while(now<until) {
-            pins.read(raw&A,raw&B,now,debounce);
-            car.update(pins.a,pins.b,now,minimum,wait);
-            if(car.finished) {
-                carReason=car.reason;
-                if(car.accepted) ++carCount;
-            }
             timeline.finish(now,debounce,sample);
             ++now;
         }
@@ -163,6 +162,7 @@ void run(const char* clip, const std::vector<Window>& windows, unsigned wait) {
         }
         r.advance(ms(w.changes.back().frame)+250,wait);
         const unsigned delta=w.increment ? 1U : 0U;
+        assert(r.carCount-priorCar==r.gateCount-priorGate);
         shown+=delta;
         if(!delta || w.changes.size()!=4 ||
            r.carCount-priorCar!=delta || r.gateCount-priorGate!=delta) {
@@ -194,7 +194,7 @@ bool checkCarControls() {
     const Case cases[] = {
         {"B first", {900,3150}, {}, {500,2900}, {}, 0},
         {"one vehicle, held A and split B", {500,5500}, {}, {900,2100}, {2700,4600}, 1},
-        {"A short by 1 ms", {500,1449}, {}, {900,2100}, {}, 0},
+        {"A short by 1 ms", {500,1449}, {}, {900,2100}, {}, 1},
         {"A exactly 950 ms", {500,1450}, {}, {900,2100}, {}, 1},
         {"two distinct A and B cycles", {500,1800}, {2350,4000}, {900,2100}, {2700,4600}, 2},
     };
@@ -218,7 +218,7 @@ bool checkCarControls() {
 
 int main() {
     // Same hold on both sides to isolate differences in the algorithms.
-    // The December 16 Car detector requires a continuous interval.
+    // Both devices use elapsed time from A.
     for(unsigned wait : {950U,500U,100U}) {
         std::printf("\nSimulated delay %u ms\n",wait);
         std::puts("source      pre   offset shown  Car  Gate  last Car result (simulation)");

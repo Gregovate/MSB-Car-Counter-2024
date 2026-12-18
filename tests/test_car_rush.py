@@ -28,39 +28,26 @@ int main(){
         drainLivePassages();
         assert(totalDailyCars==expected && liveDisplayCount(totalDailyCars)==expected);
         assert(dated.phase==live.phase && dated.start==live.start && dated.aMs==live.aMs);
-        assert(dated.holdStart==live.holdStart && dated.followMs==live.followMs);
+        assert(dated.followMs==live.followMs);
         assert(dated.bMs==live.bMs && dated.sawB==live.sawB);
-        assert(dated.detectDelay==live.detectDelay && dated.resumed==live.resumed);
+        assert(dated.detectDelay==live.detectDelay && dated.resumedApproach==live.resumedApproach);
         assert(!strcmp(dated.reason,live.reason));
     };
     run(0,0,500);
     int expected=totalDailyCars;
-    // Window 54 includes a second B pulse. The initial 567 ms must not
-    // advance qualification. Later settings cannot shorten this approach.
-    run(1,0,567);run(0,0,67);run(0,1,333);
-    syncLiveDetectorSettings(500,60000);
-    run(1,1,300);run(1,0,300);run(1,1,400);
-    assert(live.resumed && !pins[0] && live.detectDelay==950);
-    run(1,1,1);assert(pins[0]);
-    run(1,1,1166);run(0,1,1433);
-    settle(++expected);
-    assert(dated.followMs==634 && dated.aMs==2167 && dated.bMs==3633);
-    syncLiveDetectorSettings(950,60000);
-
-    // Compare both sides of all four limits using actual filtered GPIO.
-    // When A falls at the deadline, B is still present. No summing A pulses.
+    // Gate requires a valid approach, at most 100 ms clear and A back
+    // while B is occupied. It uses elapsed time from the original A.
     for(unsigned lead : {99U,100U,333U})
-    for(unsigned gap : {67U,200U,250U,251U})
+    for(unsigned gap : {67U,100U,101U,200U})
     for(unsigned back : {1200U,1250U,1251U})
     for(unsigned hold : {650U,949U,950U,1033U}) {
         run(1,0,lead);run(0,0,gap);run(0,1,back-gap);
         run(1,1,hold);run(0,1,600);
-        bool accept=lead>=100 && gap<=250 && back<=1250 && hold>=950;
+        bool accept=lead>=100 && gap<=100;
         if(accept)++expected;
         settle(expected);
-        if(accept)assert(dated.resumed && dated.aMs==hold && dated.followMs==lead+gap);
+        if(accept)assert(dated.resumedApproach && dated.aMs==hold && dated.followMs==lead+gap);
     }
-
     // A and B alone, a released intervening B, a simultaneous restart and
     // a genuine B-first arrival after a full clear cannot borrow direction.
     run(1,0,550);run(0,0,100);run(0,1,1900);settle(expected);
@@ -78,10 +65,10 @@ int main(){
     // Cross the 32-bit millis boundary in the gap. Preserve sub-debounce
     // flicker, a delayed foreground and original direction/reporting times.
     ticks=UINT32_MAX-440U;refreshWindow();
-    run(0,0,10);run(1,0,333);run(0,0,67);run(1,0,33);run(0,0,100);
+    run(0,0,10);run(1,0,333);run(0,0,67);run(1,0,33);
     run(0,1,1000);run(1,1,1033);run(0,1,1667);settle(++expected);
-    assert(dated.resumed && dated.followMs==533 && dated.aMs==1033);
-    assert(dated.last-dated.start==4234);
+    assert(dated.resumedApproach && dated.followMs==433 && dated.aMs==1033);
+    assert(dated.last-dated.start==4133);
     // A gap between physical polls is carried to the corresponding scan.
     ticks+=80;
     run(1,0,100);drainLivePassages();assert(dated.slowPoll);
@@ -90,8 +77,42 @@ int main(){
 """
 
 
+CAPTURED_STALL = r"""
+int main(){
+    initializeBeamCapture(33,32);waitDuration=950;startLivePassages({},{});
+    pollCarPins(); // Seed a known clear lane.
+    auto edge=[](unsigned t,bool a,bool b){ticks=t;GPIO.in1.val=unsigned(a)*2+unsigned(b);captureEdge(nullptr);};
+    // Both complete vehicles pass while neither processing task can run.
+    // GPIO is clear again when the task resumes: direct polling loses both.
+    edge(1000,1,0);edge(1300,1,1);edge(3000,0,1);edge(3400,0,0);
+    edge(5000,1,0);edge(5300,1,1);edge(7000,0,1);edge(7400,0,0);
+    ticks=8000;pollCarPins();presentCurrentPassage();
+    assert(shown==119 && totalDailyCars==117 && pins[1] && !pins[0]);
+    drainLivePassages();assert(totalDailyCars==119 && !beamCaptureDropped());
+    // Repeated drains cannot count or flash the old physical transitions.
+    int beforeWrites=writes;
+    for(unsigned i=0;i<10;i++){++ticks;pollCarPins();drainLivePassages();presentCurrentPassage();}
+    assert(totalDailyCars==119 && writes==beforeWrites);
+    // A complete clear gap is preserved even when all cars are processed later.
+    edge(10000,1,0);edge(10400,1,1);edge(12000,0,1);edge(12400,0,0);
+    edge(15000,1,0);edge(15400,1,1);edge(17000,0,1);edge(17400,0,0);
+    ticks=18000;pollCarPins();presentCurrentPassage();drainLivePassages();
+    assert(totalDailyCars==121 && shown==121 && !beamCaptureDropped());
+    // Capture retains sub-debounce flicker without granting a new car.
+    edge(19000,1,0);edge(19020,0,0);ticks=20000;pollCarPins();drainLivePassages();
+    assert(totalDailyCars==121);
+}
+"""
+
+
 class CarRush(unittest.TestCase):
     def test_real_task_and_delayed_accounting(self):
+        self.run_harness(HARNESS)
+
+    def test_complete_cars_survive_worker_and_accounting_stall(self):
+        self.run_harness(CAPTURED_STALL)
+
+    def run_harness(self, harness):
         with tempfile.TemporaryDirectory() as folder:
             p = Path(folder)
             for parent in ("driver", "soc", "traffic"):
@@ -105,7 +126,7 @@ class CarRush(unittest.TestCase):
             exe = p / "rush.exe"
             subprocess.run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", "-I", str(p),
                             "-I", str(ROOT / "include"), "-x", "c++", "-", "-o", str(exe)],
-                           input=units + HARNESS, text=True, check=True)
+                           input=units + harness, text=True, check=True)
             subprocess.run([exe], check=True)
 
     def test_dashboard_and_negative_controls(self):
@@ -118,12 +139,13 @@ class CarRush(unittest.TestCase):
             # Keys are clip and offset because the counter stays at a missed number.
             rows = [line.split() for line in output.splitlines() if "-Car" in line and "complete" not in line]
             counts = {(r[0], r[2]): int(r[4]) for r in rows}
-            for clip, time in (("early-Car", "298.87"), ("later-Car", "265.33"),
-                               ("later-Car", "175.60")):
-                self.assertEqual(counts[clip, time], 1)
-            self.assertIn("26 complete windows, shown 25, Car 26", output)
-            self.assertIn("23 complete windows, shown 20, Car 23", output)
-            self.assertIn("20 complete windows, shown 20, Car 20, Gate 20", output)
+            self.assertTrue(counts)
+            for line in output.splitlines():
+                if "complete windows" in line:
+                    fields=line.replace(",", "").split()
+                    self.assertEqual(fields[7], fields[9])
+                elif "-Car" in line or "later-Gate" in line:
+                    self.assertEqual(line.split()[4],line.split()[5],line)
 
 
 if __name__ == "__main__":

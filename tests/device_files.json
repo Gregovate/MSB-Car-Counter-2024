@@ -21,8 +21,8 @@
   "tests/test_file_manager.py": "7bb3b33f2b08d787661bd8862a6b13de823fc89807c81fb9a570a10d78258a96",
   "tests/test_count_recovery.py": "93e337ab33b90d1b556e28511ddeb5f454fd1de571d77cd0f85366be22298c43",
   "tests/test_sd_display.py": "3978dd8c6e00152aa1f293d9f7d5eb267ffb7d21eeb4644ffd3d3427e1bd4b21",
-  "src/services/LivePassage.cpp": "10ff823c0d8ce0a840fd985cfcbdb90bfaadad9d764f0f9def0652522ceb6bec",
-  "include/traffic/LivePassage.h": "bdfd7d3e1df40f85bf59255b0aaf0d266a402ded54a2b44200b022f6e13b9424",
+  "src/services/LivePassage.cpp": "2cffd1a0e186043ee41dd44f366aa2b0bbc1cf7b3facf3b6ff141f61d7a28bd2",
+  "include/traffic/LivePassage.h": "1dc2294f5b5bddf09f8a979ebb3c7783847c535eb762eb8eaf771a8f82672730",
   "include/traffic/DisplayService.h": "cf667652b42f6688d5e61481083da83e4a0c99184810d7838fbcede3a633e8bd",
   "src/services/CarDec4Boot.cpp": "0953ad6fc2fe33fc87728bd3fcf7a190a42797905297411e314dca4f36391084",
   "include/traffic/CarDec4Boot.h": "84eeb43b309adf342816fe03ce6a242b76c452e727d9a22702300a78e1398ca5",
@@ -31,10 +31,11 @@
   "tests/car_dec4_setup_fixture.inc": "729cbd1a43a0d01b9b17b17864351e14b573c74172fe6f30578bc872fac3385b",
   "src/services/CounterMqttSession.cpp": "4bb40605169bc3e3302adb3e7320846d26add05b878337b631d2e4cdcdab6653",
   "include/traffic/DeviceBrokerConfig.h": "c9aabd42e0be13d3ce9f4b49cd17af92edb226bfbdc0ab8bf45c6be08a37c814",
-  "tests/test_counter_parity.py": "c2d249983f62699813cd7055e4a16323ebc02fef1092624d755d4304e99f26d5",
+  "tests/test_counter_parity.py": "399bfaa3a4571826fbb0ad566dfa45cee319030d722b77cc2671fc471fc6c51a",
   "tests/car_2025_reference.inc": "d7f9f7d0eaa4fca26375052b8525d8e3812338779479a22a6f50d4bc90e7540f",
-  "tests/test_dec13_rearm.py": "4f080e837e83e175fe49c1419b6dca5994b458b8832e00b226de5c8e2b9d6ac2",
-  "tests/test_detector_integration.py": "ded9da20228e2211caeff0bc580fdbade5e412bb9bfbec101ec7b671b266c87d",
-  "tests/test_car_rush.py": "78acaab5b24695864fcbc2fb900b4706f8c10230ba75fd4ede341e43e13e0969",
-  "tests/replay_dec16_dashboard.cpp": "e00378b0ec729fac8fe73963af50970ecb0a0fd71989cd2a6cc1adcd4f1ecc19"
+  "tests/test_dec13_rearm.py": "d554cbb9fce37f71f2c9b522e62ae4780cc436349e9a258ad798b744c9e2b042",
+  "tests/test_detector_integration.py": "839d97f794158909fb50bd9fcf475c914980647cabf712aa5630bc5ed852e1cf",
+  "tests/test_car_rush.py": "83c7a12f37bc008cfe8e13978c8d1b27c5d1180d7ddfb32db9008796fb05cecd",
+  "tests/replay_dec16_dashboard.cpp": "6c7b34d498ddf0afeb04e6710c25cf37d2b59495bf97ea93884e6ff7cd1d5e90",
+  "docs/Car_Captured_Repair_20261217.md": "c992657c0ab143f6f33f52e5d2b0fef8281b4114d7ba443b173584124850707b"
 }

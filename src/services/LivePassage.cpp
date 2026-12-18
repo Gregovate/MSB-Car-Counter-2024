@@ -8,14 +8,13 @@ StaticSemaphore_t displayStorage;
 // Recursive because a foreground refresh can call liveDisplayCount under lock.
 SemaphoreHandle_t displayMutex=xSemaphoreCreateRecursiveMutexStatic(&displayStorage);
 traffic::CarDetector live, dated;
-traffic::CarPins pinsIn;
-std::atomic<unsigned> detectMs{950};
+bool lossPending=false,captureDelayed=false;
 
-// The existing fast task samples GPIO. The foreground consumes only stable
-// level changes, phase transitions and alarm deadlines, in their original
-// order. Each event carries the wait setting in force on that exact poll.
+// The Gate capture timeline supplies timestamped debounced levels. The
+// foreground consumes the decisions once, without resampling or retiming.
+// Each event carries the wait setting in force at its captured timestamp.
 // One writer and one reader. Never hold a display lock during handoff.
-struct Scan {uint32_t at; uint16_t wait; uint8_t levels; traffic::CarDetector::Phase phase;};
+struct Scan {uint32_t at; uint16_t wait; uint8_t levels; uint8_t result;};
 constexpr unsigned scanCapacity=768;
 Scan scans[scanCapacity];
 std::atomic<unsigned> written{0},readCount{0};
@@ -25,9 +24,9 @@ unsigned debounceMs,minimumMs;
 unsigned writeSlot=0,readSlot=0;
 bool previousA=false,previousB=false,alarmSent=false,dispatching=false;
 
-// A count takes at least four phase transitions. Include the one currently
+// Allow for queued A and a separate B release. Include the one currently
 // being processed and an approach in progress when the worker was started.
-constexpr unsigned creditCapacity=scanCapacity/4+2;
+constexpr unsigned creditCapacity=scanCapacity/2+2;
 uint32_t creditAt[creditCapacity]{};
 unsigned firstCredit=0,credits=0;
 bool settling=false,applied=false,creditOverflow=false;
@@ -50,20 +49,15 @@ void refreshWindow() {
     windowStart=checked;windowLength=length;
 }
 
-void pollCarPins() {
-    const uint32_t at=millis();
-    // Pack a diagnostic flag in the existing scan byte. A long pause
-    // between physical polls can hide a stable edge from this task.
-    static bool delayed=false;
-    if(at-live.last>=debounceMs) delayed=true;
-    const bool first=digitalRead(firstBeamPin);
-    const bool second=digitalRead(secondBeamPin);
-    pinsIn.read(first,second,at,debounceMs);
-    const bool a=pinsIn.a,b=pinsIn.b;
+// Never derive a count from the time this task happened to resume. These
+// levels and this timestamp have already passed the shared capture filter.
+void applyCapturedSample(uint32_t at,bool a,bool b) {
+    const bool reset=lossPending;
+    const bool armed=live.armed;
     const bool changed=a!=previousA || b!=previousB;
     const auto prior=live.phase;
     const bool hadB=live.sawB;
-    const unsigned wait=detectMs.load();
+    const unsigned wait=capturedWaitSetting(true);
     live.update(a,b,at,minimumMs,wait);
     previousA=a;previousB=b;
     if(live.started || (!live.active() && !a && !b))alarmSent=false;
@@ -72,19 +66,22 @@ void pollCarPins() {
     // be able to report again without starting another passage.
     if(live.finished) alarmSent=false;
     else if(alarm) alarmSent=true;
-    if(!changed && prior==live.phase && hadB==live.sawB && !alarm)return;
+    if(armed==live.armed && !live.started && !live.finished && !changed && prior==live.phase && hadB==live.sawB && !alarm && !reset)return;
 
     const unsigned pos=written.load(std::memory_order_relaxed);
     // Apply backpressure only if the loop has fallen a full buffer behind.
     // Loops delayed by SD or network work cannot overwrite an accepted car.
     while(pos-readCount.load(std::memory_order_acquire)>=scanCapacity)vTaskDelay(1);
-    const uint8_t levels=static_cast<uint8_t>(a | (b<<1) | (delayed<<2));
-    scans[writeSlot]={at,static_cast<uint16_t>(wait),levels,live.phase};
-    delayed=false;
+    const uint8_t levels=static_cast<uint8_t>(a | (b<<1) | (captureDelayed<<2) | (reset<<3));
+    // Keep the decision authoritative even while foreground I/O is stalled.
+    const uint8_t result=live.started | (live.finished<<1) | (live.accepted<<2);
+    scans[writeSlot]={at,static_cast<uint16_t>(wait),levels,result};
+    lossPending=false;captureDelayed=false;
     writeSlot=(writeSlot+1)%scanCapacity;
 
     setLiveIdleOwnership(live.active() || live.finished);
-    if(live.started || (live.finished && !live.accepted)) nextLamp=Approach;
+    if((live.started && !strcmp(live.reason,"PENDING")) ||
+       (live.finished && !live.accepted && !strcmp(live.reason,"A_ONLY"))) nextLamp=Approach;
     if(live.phase==traffic::CarDetector::BothHigh && prior!=live.phase)nextLamp=Red;
     if(live.finished && live.accepted) {
         CounterDisplayLock lock;
@@ -102,6 +99,16 @@ void pollCarPins() {
     // Make the decision visible only after its display credit is in place.
     // A previous count timestamp can wrap and cannot establish this ordering.
     written.store(pos+1,std::memory_order_release);
+}
+void pollCarPins() {
+    static uint32_t lastService=0;
+    const uint32_t now=millis();
+    if(lastService && now-lastService>=debounceMs)captureDelayed=true;
+    lastService=now;
+    // Retain the service name; Gate uses the same timestamped capture service.
+    // Use the exact Gate filter: a changed input must persist >50 ms.
+    // This retains rejection of a 50 ms interruption at its return edge.
+    servicePresentationCapture(debounceMs,applyCapturedSample);
 }
 // Only the current live state reaches the pins. Even if the task itself was
 // delayed, intermediate transitions from historical input never flash the lamps.
@@ -135,9 +142,8 @@ void liveTask(void*) {
     for(;;) {
         pollCarPins();
         presentCurrentPassage();
-        // Service raw reporting, pin readbacks and max-gap diagnostics.
-        // The ISR history has no path into the detector or the lamps.
-        servicePresentationCapture(debounceMs,[](uint32_t,bool,bool){});
+        // ISR history survives a foreground/display pause; lamps show only
+        // the final live state after the complete chronological drain.
         vTaskDelay(1);
     }
 }
@@ -149,14 +155,14 @@ void unlockCounterDisplay(){xSemaphoreGiveRecursive(displayMutex);}
 int liveDisplayCount(int saved){CounterDisplayLock lock;return saved+int(credits);}
 void syncLiveDetectorSettings(unsigned wait,unsigned alarm){
     alarmMs.store(alarm);
-    detectMs.store(wait);
+    if(enabled.load())captureWaitSetting(wait);
 }
 void startLivePassages(const traffic::CarDetector& current,const traffic::CarPins& inputs) {
     static bool attempted=false;
     if(attempted)return;
     attempted=true;
     serviceIdleArchPattern(); // Start the idle clock before handing over both pins.
-    live=current;dated=current;pinsIn=inputs;
+    live=current;dated=current;
     startPresentationReader(waitDuration);
     if(live.active()) {
         setLiveIdleOwnership(true);
@@ -172,9 +178,13 @@ void startLivePassages(const traffic::CarDetector& current,const traffic::CarPin
         Serial.println("Live passage task allocation failed");
     }
 }
-// The shared raw telemetry service owns these callbacks. A telemetry
-// overflow must never discard or change an independently polled passage.
-void resetLivePassageAfterLoss() {}
+// Raw telemetry uses a separate cursor. Only a real detector capture loss
+// resets ownership; preserve earlier queued decisions and mark the boundary.
+void resetLivePassageAfterLoss() {
+    live=traffic::CarDetector{};lossPending=true;
+    previousA=previousB=alarmSent=false;nextLamp=Approach;
+    setLiveIdleOwnership(false);
+}
 void resetAccountingPassageAfterLoss() {}
 namespace {
 void reconcileDisplay(bool accepted) {
@@ -197,8 +207,14 @@ void reconcileDisplay(bool accepted) {
 void datedSample(const Scan& sample) {
     const uint32_t at=sample.at;
     const bool a=sample.levels&1U,b=sample.levels&2U;
-    // Consume exactly the phase chosen by the pin loop. No second vote.
-    dated.observe(a,b,at,minimumMs,sample.wait,sample.phase);
+    // Reset the timing mirror at the same capture boundary.
+    if(sample.levels&8U)dated=traffic::CarDetector{};
+    // Reconstruct durations from the same edges. Only the worker can
+    // grant a count. The compact queue avoids storing 768 full policies.
+    dated.update(a,b,at,minimumMs,sample.wait);
+    dated.started=sample.result&1U;
+    dated.finished=sample.result&2U;
+    dated.accepted=sample.result&4U;
     dated.slowPoll=(sample.levels&4U)!=0;
     settling=dated.finished && dated.accepted;
     if(settling){settlingAt=at;applied=false;}

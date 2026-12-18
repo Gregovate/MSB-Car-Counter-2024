@@ -9,6 +9,11 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 2026.12.17.2 — Use Gate PassagePolicy directly with the HA delay.
+ *                Arch feedback follows the decision at B release.
+ * 2026.12.17.1 — Feed Car from Gate's captured/debounced input timeline.
+ *                Preserve continuous A qualification and split-approach recovery.
+ *                Account once at captured B release; keep live arch feedback.
  * 2026.12.16.3 — Remember A-first direction across a brief clear gap into B.
  *                Restart the full A hold on return. Keep a bounded RAM trace
  *                of stable levels, decisions and polling pauses for review.
@@ -207,7 +212,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "2026.12.16.3";
+const char FWVersion[] = "2026.12.17.2";
 
 #include "traffic/Firmware.h"
 #include "traffic/JournalInspection.h"

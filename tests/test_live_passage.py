@@ -150,14 +150,14 @@ int main(){
  drainLivePassages();assert(totalDailyCars==218 && shown==218);
 #else
  poll(1000,true,false);poll(1229,true,true);settle(1550);assert(!pins[0]);
- settle(1551);assert(pins[0] && !pins[1] && shown==117);
+ settle(1552);assert(pins[0] && !pins[1] && shown==117);
  poll(1800,false,true);poll(2626,false,false);settle(2677);
- assert(pins[0] && shown==117); // CAR_DETECTED is the next scan
- settle(2678);assert(!pins[0] && pins[1] && shown==118 && frames==1);
- poll(4000,true,false);poll(5000,true,true);settle(5051);
+ assert(pins[0] && shown==117); // Release has not yet debounced
+ settle(2679);assert(!pins[0] && pins[1] && shown==118 && frames==1);
+ poll(4000,true,false);poll(5000,true,true);settle(5052);
  assert(pins[0] && !pins[1]);
  poll(5100,false,true);settle(75000);assert(pins[0] && shown==118);
- poll(75100,false,false);settle(75152);
+ poll(75100,false,false);settle(75153);
  assert(pins[1] && !pins[0] && shown==119 && frames==2 && totalDailyCars==117);
  int before=writes;drainLivePassages();presentCurrentPassage();
  for(int i=0;i<8;++i)publishCurrentBeamLevels(false);

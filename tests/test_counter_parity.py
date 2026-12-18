@@ -1,7 +1,7 @@
 """Car physical input tests. These were shared with Gate through Car .2.
 
-Car now reads pins directly. Keep the original congestion and fault traces
-while testing continuous A separately from the Gate policy.
+Car consumes the captured timeline. Keep the original congestion and fault traces
+while using Gate elapsed time from A.
 """
 from pathlib import Path
 import subprocess
@@ -27,7 +27,7 @@ void advance(uint32_t at,bool service){
     while(ticks<at){
         pollCarPins();
         presentCurrentPassage();
-        servicePresentationCapture(50,[](uint32_t,bool,bool){});
+        // pollCarPins owns the presentation capture cursor.
         if(service)drain();
         ++ticks;
     }
@@ -84,7 +84,7 @@ int main(int argc,char**argv){
     // A to B takes 175 ms. B clears 850 ms after A, between the two setpoints.
     edge(t,true,false);edge(t+175,true,true);edge(t+675,false,true);
     edge(t+850,false,false);after(t+910);
-    if(wait<=675) expected.push_back(t+901);
+    if(wait<850) expected.push_back(t+901);
     assert(countedAt==expected);
     t+=2000;
     // One continuous A owns at most one B cycle.
@@ -105,12 +105,12 @@ int main(int argc,char**argv){
         assert(countedAt==expected);
         t+=2000;
     }
-    // A short A is never rescued by a long B. A dropping exactly on the
+    // A can clear before the deadline. A dropping exactly on the
     // threshold qualifies if an ordered B is still present.
     for(unsigned age : {360U, wait-1, wait, wait+1}){
         edge(t,true,false);edge(t+180,true,true);edge(t+age,false,true);
         edge(t+1500,false,false);after(t+1560);
-        if(age>=wait) expected.push_back(t+1551);
+        if(wait<1500) expected.push_back(t+1551);
         assert(countedAt==expected);
         t+=2000;
     }
@@ -131,13 +131,13 @@ int main(int argc,char**argv){
     assert((mqtt_client.reports==std::vector<int>{1,0}));
     assert(countedAt==expected);
 
-    // A raw telemetry overflow cannot reset an independently polled car.
+    // A real capture overrun makes the partial car unknowable: fail closed.
     // Generate duplicate interrupts between scans with no change in level.
     t+=3000;setDelay(wait);
     edge(t,true,false);edge(t+400,true,true);after(t+1500);
     for(unsigned i=0;i<2100;++i) captureEdge(nullptr);
     after(t+3800);assert(beamCaptureDropped()>0);
-    edge(t+4000,false,false);after(t+4100);expected.push_back(t+4051);assert(countedAt==expected);
+    edge(t+4000,false,false);after(t+4100);assert(countedAt==expected);
     // After a known clear lane, the next complete crossing must count once.
     edge(t+4500,true,false);edge(t+4900,true,true);
     edge(t+5600,false,true);edge(t+5800,false,false);after(t+5900);
