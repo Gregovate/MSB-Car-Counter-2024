@@ -132,6 +132,30 @@ int main(int argc,char** argv) {
         reject(4,[](JournalRecord& r){r.counts.official[17]=1;});
         reject(4,[](JournalRecord& r){r.counts.showResetDate=r.counts.date;});
         assert(prove());
+        // Two consecutive complete shows share the midnight checkpoint.
+        auto two=flash;auto card=sd;auto range=job;
+        for(unsigned i=0;i<5;++i) {
+            auto r=flash.records[i];
+            ++r.counts.date;if(r.counts.showResetDate)++r.counts.showResetDate;
+            r.counts.show+=2;r.event.beforeShow+=2;r.event.localEpoch+=86400;
+            two.add(r.counts,r.event);
+        }
+        const auto saved=two.records[8].counts;
+        card.files[folder+"ClosedCounts-20261206.bin"]=std::string(reinterpret_cast<const char*>(&saved),sizeof(saved));
+        for(auto path:{log,hourly,folder+"ShowSummary.csv",folder+"ShowSummaryBuckets.csv"}){
+            auto rows=sd.files[path].substr(sd.files[path].find("2026-12-05"));
+            for(auto pos=rows.find("2026-12-05");pos!=std::string::npos;pos=rows.find("2026-12-05"))
+                rows[pos+9]='6';
+            if(path!=log && path!=hourly)rows[rows.find(",,0")-1]='4';
+            card.files[path]+=rows;
+        }
+        range.through=range.bankLast[0]=two.records.back().sequence;range.today=20261207;
+        assert(auditHeldShows(two,card,range,proof));
+        card.files[folder+"ClosedCounts-20261205.bin"].clear();
+        assert(!auditHeldShows(two,card,range,proof));
+        card.files[folder+"ClosedCounts-20261205.bin"]=sd.files[folder+"ClosedCounts-20261205.bin"];
+        card.files[hourly]=good;
+        assert(!auditHeldShows(two,card,range,proof));
     }
     // The card holding that history must also contain this session marker,
     // the original tail and the current snapshot in either alternating slot.

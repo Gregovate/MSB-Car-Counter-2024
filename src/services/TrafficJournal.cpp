@@ -45,6 +45,14 @@ traffic::CleanNightReceipt clean;
 uint32_t bootThrough=0, trackedFrom=0, recoveryCursor=0, readyToReview=0, rawVerifiedThrough=0;
 bool bootOnlyCheckpoint=false, guardLoaded=false, guardBroken=false, guardDirty=false;
 bool sdMonitorArmed=false;
+// Only these two periodic probes can recover automatically, and only if
+// the independent full-show audit proves every passage and the close.
+bool probeHold() {
+    return clean.incident && (!strcmp(clean.reason,"WRITE_VERIFY_FAIL") ||
+                              !strcmp(clean.reason,"SD_CARD_MISMATCH"));
+}
+bool finishRecoveryBeforeOpening=false;
+uint32_t probeGeneration=0;
 struct PassageTail {
     uint32_t date=0, end=0;
     size_t length=0;
@@ -105,12 +113,15 @@ void observePassageAppend(uint32_t date,uint32_t end,const char* row,size_t leng
 void noteStorageIncident(const char* reason) {
     if (!sdMonitorArmed || !productionActive()) return;
     loadSDGuard();
+    finishRecoveryBeforeOpening=false;
+    ++probeGeneration;
     const uint32_t through=journal.sequence();
     // Neither auditable uncertainty may mask a subsequent actual storage fault.
     // A different incident also invalidates an in-flight read-only audit.
     const bool definiteFault=(!strcmp(clean.reason,"PREBOOT_PASSAGE_UNCONFIRMED") ||
         !strcmp(clean.reason,"DAY_CLOSE_UNCONFIRMED")) && strcmp(reason,clean.reason);
-    if (!clean.incident || readyToReview || definiteFault) {
+    // Never let a probe hide a later failed passage write or a card swap.
+    if (!clean.incident || readyToReview || definiteFault || (probeHold() && strcmp(clean.reason,reason))) {
         recoveryCursor=0; // Reverify suspect data independently of any clean cursor.
         const uint32_t previous=clean.incident;
         clean.incident=esp_random();
@@ -178,7 +189,7 @@ bool acknowledgeStorageRecovery(const char* token) {
         journal.pendingCount() || readyToReview<clean.affectedThrough) return false;
     char expected[40];snprintf(expected,sizeof(expected),"%lu,%lu",
         (unsigned long)clean.incident,(unsigned long)readyToReview);
-    if (strcmp(expected,token)) return false;
+    if (strcmp(expected,token) || !productionCardMatches() || !verifyCurrentSDCheckpoint()) return false;
     const uint32_t confirmed=readyToReview;
     // All affected records now have independently verified recovery files.
     // Start a fresh clean interval; mixed/older banks still verify their raw
@@ -189,6 +200,7 @@ bool acknowledgeStorageRecovery(const char* token) {
     clean.first=clean.through=0;bootThrough=journal.sequence();trackedFrom=bootThrough+1;
     readyToReview=recoveryCursor=0;guardDirty=false;
     if (!saveSDGuard()) return false;
+    finishRecoveryBeforeOpening=true;
     publishMQTT((String(topic_base_path)+"/System/sd/health").c_str(),"OK",true);
     return true;
 }
@@ -284,10 +296,11 @@ bool verifyMixedPatrolBank(uint32_t date) {
 // unconfirmed, rebuild the receipt only from the complete, stricter audit.
 bool servicePrebootPassageAudit() {
     static bool running=false;
-    static uint32_t startedSnapshot=0, lastAttemptMs=0;
+    static uint32_t startedSnapshot=0, lastAttemptMs=0, startedGeneration=0;
     static uint32_t attemptedFirst=0, attemptedThrough=0, attemptedIncident=0, attemptedSeal=0;
     const uint32_t first=journal.oldestRetainedSequence();
-    const bool dayClose=clean.incident && !strcmp(clean.reason,"DAY_CLOSE_UNCONFIRMED");
+    const bool probe=probeHold();
+    const bool dayClose=probe || (clean.incident && !strcmp(clean.reason,"DAY_CLOSE_UNCONFIRMED"));
     // A missed close has no trusted suffix. Audit the entire retained interval
     // through today's live checkpoint, including any off-hours patrol records.
     const uint32_t through=dayClose ? journal.sequence() :
@@ -308,7 +321,7 @@ bool servicePrebootPassageAudit() {
         if (!journal.snapshot() || journal.snapshot()->sequence!=startedSnapshot) {
             attemptedFirst=0;return true;
         }
-        if (!passed || !eligible || first!=attemptedFirst || through!=attemptedThrough ||
+        if (!passed || startedGeneration!=probeGeneration || !eligible || first!=attemptedFirst || through!=attemptedThrough ||
             clean.incident!=attemptedIncident || clean.first!=attemptedSeal) return false;
         if (dayClose) {
             // Recheck the active card after the asynchronous scan. A changed
@@ -327,6 +340,7 @@ bool servicePrebootPassageAudit() {
         clean.first=first;clean.through=through;
         clean.incident=clean.affectedThrough=0;clean.reason[0]=0;
         if (saveSDGuard()) {
+            finishRecoveryBeforeOpening=probe;
             if (trackedFrom==previous.first || bootThrough<=through) trackedFrom=first;
             recoveryCursor=readyToReview=0;guardDirty=false;
             checkedBankGeneration[0]=checkedBankGeneration[1]=0;
@@ -343,7 +357,7 @@ bool servicePrebootPassageAudit() {
         (attemptedFirst==first && attemptedThrough==through && attemptedIncident==clean.incident &&
          attemptedSeal==clean.first && millis()-lastAttemptMs<3600000UL)) return false;
     // A previously reported hold may be checked after a morning firmware update.
-    // This exception only reads evidence. Reclamation still runs overnight.
+    // A successful audit permits bounded catch-up before the opening cutoff.
     if (currentTimeMinute>=360 && currentTimeMinute>=unsigned(showStartMin)) return false;
     if (dayClose && hourlyCsvBusy()) return false;
     if (archiveWorker.busy()) return true;
@@ -359,6 +373,7 @@ bool servicePrebootPassageAudit() {
         {journal.bankLastSequence(0),journal.bankLastSequence(1)}, first, through, today,
         session.floor,static_cast<unsigned>(recordingYear()),root()};
     const traffic::ClosedPassageCard witnesses={session.date,clean.tailEnd,clean.tailLength,clean.tailHash,*journal.snapshot()};
+    startedGeneration=probeGeneration;
     startedSnapshot=witnesses.current.sequence;
     archiveHealth="CHECKING_PREBOOT_HISTORY";
     passageAudit.start(job,witnesses,dayClose);running=true;
@@ -381,17 +396,31 @@ void serviceCleanNight() {
         archiveHealth=guardBroken?"SD_RECOVERY_STATE_UNAVAILABLE":!opened?"FLASH_NOT_READY":
             !sdAvailable?"SD_OFFLINE_FLASH_ONLY":"WAITING_FOR_BASELINE";return;
     }
-    // Never start an SD archive or a flash retirement during the day.
-    if (currentTimeMinute>=360) {archiveWorker.invalidate();haveRecord=false;progress={};
+    // Clean nights retain the normal midnight window. A storage incident
+    // can also save evidence before opening. A hold never authorizes erase.
+    // Check both clocks so a stale scheduler minute cannot extend the window.
+    const unsigned opening=showStartMin>30 ? unsigned(showStartMin)-30U : 0U;
+    const unsigned cutoff=opening<990U ? opening : 990U;
+    const bool catchUp=(clean.incident || finishRecoveryBeforeOpening) &&
+        currentTimeMinute<cutoff;
+    if (currentTimeMinute>=360 && !catchUp) {archiveWorker.invalidate();haveRecord=false;progress={};
         archiveHealth=clean.incident?"SD_RECOVERY_REQUIRED":"IDLE";return;}
     if (millis()-lastService<100) return;
     lastService=millis();
     if (!rtcReady || rtc.lostPower()) {archiveHealth="WAITING_FOR_CLOCK";return;}
     const auto now=rtc.now();
-    if (!now.isValid() || now.year()!=recordingYear() || now.hour()>=6) {archiveHealth="WAITING_FOR_WINDOW";return;}
+    if (!now.isValid() || now.year()!=recordingYear() ||
+        (now.hour()>=6 && (!catchUp || now.hour()*60U+now.minute()>=cutoff))) {archiveHealth="WAITING_FOR_WINDOW";return;}
     if (closingThrough) {verifyCleanClose();return;}
     if (guardDirty) {if (!saveSDGuard()) return;guardDirty=false;}
     const uint32_t date=now.year()*10000UL+now.month()*100UL+now.day();
+    if (currentTimeMinute>=360 || now.hour()>=6) {
+        if (!journal.snapshot() || journal.snapshot()->date!=date || journal.pendingCount() ||
+            hourlyCsvBusy() || officialShowNow()) {archiveHealth="WAITING_FOR_BASELINE";return;}
+    }
+    if (clean.incident && !recoveryCursor && !haveRecord && !productionCardMatches()) {
+        archiveHealth="SD_CARD_MISMATCH";return;
+    }
     if (verifyMixedPatrolBank(date)) return;
     uint32_t limit=clean.incident ? journal.sequence() : (bootThrough>clean.through?bootThrough:clean.through);
     archiveWorker.configure(recordingYear(),root(),session.floor);
@@ -401,7 +430,7 @@ void serviceCleanNight() {
     if (recoveryCursor<limit) {
         if (!haveRecord) haveRecord=journal.readAfter(recoveryCursor,record);
         if (haveRecord && record.sequence<=limit && !clean.incident &&
-            !clean.covers(record.sequence) && record.counts.date>=date) {
+            record.sequence>clean.reviewedThrough && !clean.covers(record.sequence) && record.counts.date>=date) {
             // After a reboot a new-day survivor may be newer than the saved
             // close. Yesterday's independently verified bank can still retire.
             limit=recoveryCursor;
@@ -433,7 +462,10 @@ void serviceCleanNight() {
         // A passing media probe cannot authorize loss of the only copy. The
         // operator inspects/restores the CSVs before acknowledging this incident.
         if (recoveryCursor>=clean.affectedThrough && recoveryCursor) {
-            if (!readyToReview && persistCountState() && verifyCurrentSDCheckpoint()) readyToReview=recoveryCursor;
+            const auto incident=clean.incident;
+            if (!readyToReview && !journal.pendingCount() && productionCardMatches() &&
+                persistCountState() && verifyCurrentSDCheckpoint() && clean.incident==incident &&
+                recoveryCursor==journal.sequence()) readyToReview=recoveryCursor;
             archiveHealth=readyToReview?"RECOVERY_SAVED_NEEDS_REVIEW":"WAITING_FOR_SD_CHECKPOINT";
         } else archiveHealth="SD_RECOVERY_REQUIRED";
         return;
@@ -465,7 +497,9 @@ void serviceCleanNight() {
     }
     if (journal.sequence()<=limit && recoveryCursor>=journal.sequence() && journal.needsNightlyCheckpoint()) {
         if (!journal.stageNightlyCheckpoint(now.unixtime(),bootId)) {health=storeHealth();archiveHealth="CHECKPOINT_FAILED";return;}
+        return; // Keep daytime catch-up active until the old bank retires.
     }
+    finishRecoveryBeforeOpening=false;
     archiveHealth="OK";health=storeHealth();
 }
 

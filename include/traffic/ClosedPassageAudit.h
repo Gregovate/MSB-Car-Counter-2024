@@ -286,4 +286,40 @@ template<class Flash, class FS> bool auditClosedPassages(Flash& flash, FS& fs, c
     }
     return true;
 }
+
+// A probe may have held several shows. Split at each midnight checkpoint.
+// The same record must prove the previous season balance and supply the
+// next day's starting balance. No partial range grants a release receipt.
+template<class Flash,class FS> bool auditHeldShows(Flash& flash, FS& fs,
+        const ClosedPassageRange& range, DayCloseProof& proof) {
+    ClosedPassageRange part=range;
+    uint32_t day=0,next=range.first;
+    unsigned completed=0;
+    DayCloseProof tail{};
+    const unsigned older=range.bankFirst[1] && (!range.bankFirst[0] ||
+        range.bankFirst[1]<range.bankFirst[0]) ? 1:0;
+    for (unsigned i=0;i<2 && next<=range.through;++i) {
+        const unsigned bank=older^i;
+        if (!range.bankFirst[bank] || range.bankLast[bank]<next) continue;
+        for (unsigned slot=0;slot<journalSlots && next<=range.bankLast[bank] && next<=range.through;++slot) {
+            JournalRecord r{};
+            if (!flash.read(bank*journalBankBytes+journalHeaderBytes+slot*sizeof(r),&r,sizeof(r))) return false;
+            if (r.commit!=journalCommit) continue;
+            if (!validJournalRecord(r)) return false;
+            if (r.sequence<range.first) continue;
+            if (r.sequence!=next++ || r.counts.date>range.today) return false;
+            if (!day) day=r.counts.date;
+            if (day==r.counts.date) continue;
+            if (r.counts.date<day || ++completed>4) return false;
+            part.today=r.counts.date;
+            // Include every patrol checkpoint on the current day in the final audit.
+            part.through=part.today==range.today ? range.through : r.sequence;
+            if (!auditClosedPassages(flash,fs,part,&tail)) return false;
+            if (part.today==range.today) {proof=tail;return true;}
+            part.first=r.sequence;
+            day=part.today;
+        }
+    }
+    return false;
+}
 }

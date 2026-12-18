@@ -19,7 +19,8 @@ template<class Flash,class FS> class DeferredClosedPassageAudit {
     static void work(void* context) {
         auto& self=*static_cast<DeferredClosedPassageAudit*>(context);
         bool ok=self.state.load(std::memory_order_acquire)==Reading &&
-            auditClosedPassages(self.flash,self.fs,self.range,self.requireClose ? &self.verified : nullptr) &&
+            (self.requireClose ? auditHeldShows(self.flash,self.fs,self.range,self.verified)
+                               : auditClosedPassages(self.flash,self.fs,self.range)) &&
             auditCardWitnesses(self.fs,self.range,self.card);
         self.state.store(ok?Passed:Failed,std::memory_order_release);
         vTaskDelete(nullptr);

@@ -112,6 +112,29 @@ int main(int argc,char** argv){
     add(total+1,20261204,3);
     csv=std::string(800000,'X')+"last row\r\n";
     observePassageAppend(20261203,csv.size(),"last row\r\n",10);
+    if (mode.find("probe-")==0) {
+        const char* reason=mode=="probe-car" ? "WRITE_VERIFY_FAIL":"SD_CARD_MISMATCH";
+        noteStorageIncident(reason);
+        reopen();
+        currentTimeMinute=minute=645;
+        passageAudit.pass=mode!="probe-multi";
+        const auto original=flash.bytes;
+        drive(1);assert(passageAudit.strict && clean.incident);
+        if (mode=="probe-race") noteStorageIncident("PASSAGE_APPEND_FAILED");
+        drive(9000);
+        if(mode=="probe-race"){
+            assert(clean.incident && original==flash.bytes && !strcmp(clean.reason,"PASSAGE_APPEND_FAILED"));
+            return 0;
+        }
+        if(mode=="probe-multi"){
+            assert(clean.incident && original==flash.bytes && readyToReview==total+1);
+            assert(acknowledgeStorageRecovery(("992,"+std::to_string(readyToReview)).c_str()));
+            currentTimeMinute=minute=990;drive(50);assert(original==flash.bytes);
+            currentTimeMinute=minute=645;drive(12000);
+        } else assert(!archiveWorker.copies);
+        assert(!clean.incident && journal.availableSlots()==3249 && journal.snapshot()->daily==total+1);
+        return 0;
+    }
     if (mode.find("close-")==0) {
         // No saved clean receipt. Exercise the persisted incident after an OTA
         // restart, a morning check and the actual overnight bank release.
