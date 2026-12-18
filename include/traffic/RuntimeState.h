@@ -73,7 +73,6 @@ extern String currentDirectory;
 extern unsigned long ota_progress_millis;
 extern RTC_DS3231 rtc;
 extern const char* ampm;
-extern const char* ntpServer;
 extern const long gmtOffset_sec;
 extern const int daylightOffset_sec;
 extern DHT dht;

@@ -1,5 +1,7 @@
 # MSB Car Counter 2024 Documentation
 
+**Firmware Refactoring Part 4** — [Live time servers, status and RTC recording safeguards](docs/Part4-Time.md). Build this branch for Car 2026.12.17.3. The detector notes below describe earlier releases.
+
 **Car 2026.12.17.2 uses Gate’s PassagePolicy directly.** HA sets the elapsed delay from A. A may clear before qualification. B must be blocked at qualification, and its release counts. Arches and OLED follow decisions. Build Car only from `review/car-captured-repair-20261217`. [Validation, known split risk and field procedure](docs/Car_Captured_Repair_20261217.md)
 
 **Input comparison.** The operator reports matching through-beam sensors, optocouplers and wiring. Car .2 and .3 use Gate's plain `INPUT` mode on GPIO 33 and 32. [Control build 2026.12.16.1](https://github.com/Gregovate/MSB-Car-Counter-2024/tree/9945112323cc687944bbb5ddd6bd98d5f88ba426) uses internal pulldowns and the .2 detector.

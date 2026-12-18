@@ -167,6 +167,8 @@ def main():
             expected_state = expected_state.replace(retired, '')
         expected_state = expected_state.replace('minActivationDuration = 150;',
                                                 'minActivationDuration = 100;')
+    # Server defaults and live settings now belong to shared ParkTime.
+    expected_state = expected_state.replace('const char* ntpServer = "pool.ntp.org";', '')
     if tokens(state) != tokens(expected_state):
         raise SystemExit('FAIL: state initialization values or ordering changed')
     state_header = mask_comments((root / 'include/traffic/RuntimeState.h').read_text(encoding="utf-8"))

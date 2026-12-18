@@ -38,7 +38,9 @@ int main(){
         self.assertIn('mqttConnectionBusy()',net)
         main=(ROOT/'src/main.cpp').read_text()
         self.assertNotIn('scanNetworks(',main)
-        self.assertIn('configTzTime("CST6CDT,M3.2.0,M11.1.0"',main)
+        self.assertIn('parkTime::begin()',main)
+        self.assertNotIn('configTzTime(',main)
+        self.assertIn('CST6CDT,M3.2.0,M11.1.0',(ROOT/'src/services/ParkTime.cpp').read_text())
     def test_private_ap_six_is_attempted_and_half_pair_rejected(self):
         import re
         source=(ROOT/'src/services/NetworkService.cpp').read_text()

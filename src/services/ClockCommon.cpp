@@ -1,4 +1,5 @@
 #include "traffic/Firmware.h"
+#include "traffic/ParkTime.h"
 
 // Shared implementation: keep identical in both projects (verify_modular.py).
 String getRtcTimestamp() {
@@ -16,16 +17,8 @@ String getRtcTimestamp() {
 }
 
 void SetLocalTime() {
-    // Wi-Fi alone is not proof of time. Keep the RTC unless the network clock
-    // supplies a valid date at or above the persisted recording year.
-    if (WiFi.status() != WL_CONNECTED) return;
-    struct tm info;
-    if (!getLocalTime(&info, 10)) return;
-    int year=info.tm_year+1900;
-    if (!traffic::validDate(year,info.tm_mon+1,info.tm_mday) || year<recordingYear()) return;
-    noteNetworkClock(year);
-    if (rtcReady) rtc.adjust(DateTime(year,info.tm_mon+1,info.tm_mday,
-                                     info.tm_hour,info.tm_min,info.tm_sec));
+    // Refresh diagnostics only. Never step the recording clock from NTP.
+    parkTime::sampleRtc();
 }
 
 void resetHourlyCounts() {

@@ -5,6 +5,15 @@
 </style></head><body><header><h1 id="title">Counter File Manager</h1><div id="identity">Connecting…</div></header><main>
 <section><h2>Storage and recovery</h2><div class="status" id="health">Loading device status…</div><p class="note">After a clean day, the counter releases old flash records overnight and keeps a reboot checkpoint. If an SD write fails, inspect the card and the Home Assistant storage warning. Flash space for offline counting is limited.</p><div id="archives" class="note"></div><div class="row"><a class="button" href="/showSummary.html">View daily show reports</a><a class="button" href="/showSummaryBuckets.html">View hourly show buckets</a><a class="button" href="/ShowSummary.csv">Download show summary CSV</a><a class="button" href="/ShowSummaryBuckets.csv">Download hourly show buckets</a><button onclick="refresh()">Refresh status and files</button></div></section>
 <div id="message" role="status" class="message" hidden></div>
+<section><h2>Time and synchronization</h2>
+<div class="status" id="clocks">Checking clocks…</div>
+<p class="note">Wisconsin local time. The RTC dates vehicle records and resets. The correction shows the last NTP adjustment to the ESP32 system clock.</p>
+<details><summary>Time servers</summary>
+<form class="row" id="timeForm" onsubmit="saveTime(event)">
+<label>Park <input id="primary" maxlength="95" required></label>
+<label>Backup <input id="backup" maxlength="95" required></label>
+<button id="applyTime" type="submit">Apply without reboot</button></form>
+<p id="timeResult" role="status"></p></details></section>
 <section><h2>Files</h2><div class="row"><button onclick="navigate(season)">Current season</button><button onclick="navigate('/')">SD root / settings</button><button onclick="navigate(season+'/TrafficJournal')">Journal archive</button></div><div class="row"><label for="directory">Directory</label><input id="directory" placeholder="Active season folder"><button onclick="navigate(document.getElementById('directory').value)">Open</button></div><p class="note">Season folders contain counts, traffic logs and summaries. SD root contains device settings and older files. Recovery snapshots and journal archives are system-managed; preserve them.</p><pre id="files">Loading…</pre></section>
 <section><h2>Download a file</h2><div class="row"><label for="filename">File name</label><input id="filename" placeholder="EnterLog.csv"><button onclick="downloadFile()">Download</button></div><small>Downloads use the directory shown above. Open folders by entering their path.</small></section>
 <section><details><summary>Maintenance: upload, rename or delete</summary><p class="note">Back up before cleanup. Do not delete active counts, settings, recovery files or journal archives to clear a warning. Obsolete ClosedCounts snapshots can be deleted after backup confirmation once a newer current-day checkpoint is verified. Journal records may be deleted only after retirement from both live flash banks, for a prior day and after backup confirmation. Active checkpoints remain protected.</p><div class="row"><input type="file" id="upload"><button onclick="uploadFile('/upload')">Upload here</button><button onclick="uploadFile('/uploadToData')">Upload supporting page to /data</button></div><div class="row"><input id="oldname" placeholder="Old file name"><input id="newname" placeholder="New file name"><button onclick="renameFile()">Rename</button></div><div class="row"><button class="danger" onclick="deleteFile()">Delete named download file</button></div></details></section>
@@ -31,6 +40,40 @@ function archiveMetric(state, reason) {
     if (state === 'VERIFYING_ARCHIVE') return metric(label, 'Verifying archive');
     return metric(label, state, state === 'OK');
 }
+let timeLoaded=false;
+async function readTime(){
+    const grid=document.getElementById('clocks');
+    try{
+        const s=JSON.parse(await get('/timeStatus'));
+        if(!timeLoaded){
+            for(const key of ['primary','backup'])document.getElementById(key).value=s[key];
+            timeLoaded=true;
+        }
+        const delta=s.correctionMs;
+        grid.replaceChildren(
+            metric('Source',s.source),metric('Active NTP server',s.active),
+            metric('Last sync',s.lastSync+(s.lastServer?' · '+s.lastServer:'')),
+            metric('Correction',delta===null?'Unavailable':(delta>0?'+':'')+delta+' ms'),
+            metric('RTC sample',s.rtc+' · '+s.rtcAgeSec+' s ago',s.rtc!=='Unavailable' && s.rtcAgeSec<15),
+            metric('System time',s.system),
+            metric('Sync health',s.health,s.source==='NTP'),
+            metric('Time settings',s.pending?'Applying':s.saved?'Saved':'Volatile',s.saved));
+    }catch(e){grid.textContent='Time status unavailable. Retrying…';}
+}
+async function saveTime(e){
+    e.preventDefault();
+    const button=document.getElementById('applyTime'),result=document.getElementById('timeResult');
+    button.disabled=true;
+    try{
+        const body=new URLSearchParams();
+        for(const key of ['primary','backup'])body.set(key,document.getElementById(key).value.trim());
+        result.textContent=await get('/timeSettings',{method:'POST',headers:{'X-Park-Time':'1'},body});
+        await readTime();
+    }catch(err){result.textContent=err.message;}
+    finally{button.disabled=false;}
+}
+readTime();
+setInterval(readTime,5000);
 async function status() {
     const s = JSON.parse(await get('/storageStatus'));
     const gate = s.device === 'espGateCounter';

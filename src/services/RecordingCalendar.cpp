@@ -67,7 +67,7 @@ int recordingYear() { return activeYear; }
 void initializeRecordingCalendar() {
     if (initialized) return;
     initialized = true;
-    // Capture OSF before NTP adjustment clears it. This is time-loss evidence,
+    // Preserve OSF. NTP never clears it. This is time-loss evidence,
     // not a battery voltage/charge measurement.
     rtcTimeLossObserved=rtcReady && rtc.lostPower();
     if (!calendarPrefs.begin("traffic-cal", false)) calendarFault = "CALENDAR_NVS_UNAVAILABLE";
@@ -213,9 +213,9 @@ void updateRecordingCalendar() {
     static unsigned long checked=0;
     if (millis()-checked<1000UL) return;
     checked=millis();
-    static unsigned long lastNtpAttempt=0;
-    if (millis()-lastNtpAttempt >= 60000UL) {
-        lastNtpAttempt=millis();
+    static unsigned long lastRtcSample=0;
+    if (millis()-lastRtcSample >= 5000UL) {
+        lastRtcSample=millis();
         SetLocalTime();
     }
     if (rtcReady && rtc.lostPower()) rtcTimeLossObserved=true;

@@ -9,6 +9,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 2026.12.17.3 — Add live time servers, RTC fallback and time diagnostics.
  * 2026.12.17.2 — Use Gate PassagePolicy directly with the HA delay.
  *                Arch feedback follows the decision at B release.
  * 2026.12.17.1 — Feed Car from Gate's captured/debounced input timeline.
@@ -212,9 +213,10 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "2026.12.17.2";
+const char FWVersion[] = "2026.12.17.3";
 
 #include "traffic/Firmware.h"
+#include "traffic/ParkTime.h"
 #include "traffic/JournalInspection.h"
 #include "traffic/JournalProvisioning.h"
 #include "traffic/CarDec4Boot.h"
@@ -275,10 +277,9 @@ void setup() {
     serviceCarDec4Boot();
     initializeTrafficJournal();
 
-    // Get NTP time from Time Server 
-    configTzTime("CST6CDT,M3.2.0,M11.1.0", ntpServer);
+    // Park time uses a separate worker. Recording remains on the DS3231.
+    parkTime::begin();
     initializeRecordingCalendar();
-    SetLocalTime();
     updateRecordingCalendar();
     serviceCountState();
     DateTime now = rtc.now();
@@ -367,6 +368,7 @@ void setup() {
 
 
     // Initialize Server
+    parkTime::routes();
     setupServer();
 
     //on reboot, get totals saved on SD Card

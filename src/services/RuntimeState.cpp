@@ -50,7 +50,6 @@ String currentDirectory = "/"; // Current working directory
 unsigned long ota_progress_millis = 0;
 RTC_DS3231 rtc;
 const char* ampm ="AM";
-const char* ntpServer = "pool.ntp.org";
 const long gmtOffset_sec = -21600;
 const int daylightOffset_sec = 3600;
 DHT dht(DHTPIN, DHTTYPE);
