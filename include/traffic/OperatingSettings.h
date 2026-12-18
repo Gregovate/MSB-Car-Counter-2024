@@ -18,3 +18,5 @@ int operatingSeasonEndDate();
 int operatingDownDate();
 
 void serviceEventReset();
+
+bool clockMaintenanceMinute(int minute);

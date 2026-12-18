@@ -67,8 +67,15 @@ int main(){
  physicalUs=4100000000ULL;serviceBeamCapture(50,consume);
  raw(4294900,1);raw(4295100,3);raw(4295800,2);raw(4296000,0);
  physicalUs=4297000000ULL;serviceBeamCapture(50,consume);assert(cars==101);
+ // Only the active reader must be caught up. A blocked pin or new edge
+ // re-arms the clock quiet period without consuming an accounting sample.
+ assert(!recordingBeamsQuiet());physicalUs+=11000000;assert(recordingBeamsQuiet());
+ useLive=true;startPresentationReader(950);raw(4309000,1);assert(!recordingBeamsQuiet());
+ raw(4310000,0);assert(!recordingBeamsQuiet());servicePresentationCapture(50,consume);
+ clearCountEventTime();physicalUs+=11000000;assert(recordingBeamsQuiet());
+ useLive=false;assert(!recordingBeamsQuiet());
  // Excess electrical transitions exhaust the bounded queue visibly.
- for(unsigned i=0;i<3000;++i)raw(4300000+i,i&1);
+ for(unsigned i=0;i<3000;++i)raw(4322000+i,i&1);
  serviceBeamCapture(50,consume);assert(beamCaptureDropped()>0 && resets==1);
  assert(!strcmp(beamCaptureHealth(),"OVERFLOW_REVIEW_COUNTS"));
 }
@@ -76,7 +83,7 @@ int main(){
   with tempfile.TemporaryDirectory() as tmp:
    p=Path(tmp)
    for d in ['traffic','driver','soc']:(p/d).mkdir()
-   (p/'traffic/Firmware.h').write_text(HOST_STUBS)
+   (p/'traffic/Firmware.h').write_text(HOST_STUBS.replace('bool livePassagesEnabled(){return false;}','bool useLive=false; bool livePassagesEnabled(){return useLive;}'))
    for f in ['driver/gpio.h','soc/gpio_struct.h','esp_intr_alloc.h','esp_timer.h']:(p/f).write_text('')
    (p/'test.cpp').write_text('#include "'+str(ROOT/'src/services/BeamCapture.cpp')+'"\n'+harness)
    subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I'+str(p),'-I'+str(ROOT/'include'),str(p/'test.cpp'),'-o',str(p/'test')],check=True)

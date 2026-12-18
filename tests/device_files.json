@@ -1,6 +1,6 @@
 {
   "tests/count_stubs/traffic/Firmware.h": "97222c59c4d15caa53491901195099d518ffc4df717347488cd34e1e96f1011f",
-  "src/services/OperatingSettings.cpp": "ea0d9771a10394011d4d7e5ec495c65cf25b0fedc73637614760512dab42c8f4",
+  "src/services/OperatingSettings.cpp": "b151fbb9179e2773c40649e66b186669898ff4db4705c7ee1d5bfb4542a73471",
   "tests/operating_release_test.cpp": "e4bffad92aca296192ec40ac0019802572d316f5939551bf40f2c23ca33923b6",
   "include/traffic/JournalInspection.h": "d67ce65a83f8f0092f28c5991407021a082081559e898dde21554ab0fcc7be15",
   "src/services/JournalInspection.cpp": "53ea30f446d0a9b81de5745f0225645362ae0111d1680fc291c62283c7cf8acd",
@@ -21,7 +21,7 @@
   "tests/test_file_manager.py": "7bb3b33f2b08d787661bd8862a6b13de823fc89807c81fb9a570a10d78258a96",
   "tests/test_count_recovery.py": "93e337ab33b90d1b556e28511ddeb5f454fd1de571d77cd0f85366be22298c43",
   "tests/test_sd_display.py": "3978dd8c6e00152aa1f293d9f7d5eb267ffb7d21eeb4644ffd3d3427e1bd4b21",
-  "src/services/LivePassage.cpp": "2cffd1a0e186043ee41dd44f366aa2b0bbc1cf7b3facf3b6ff141f61d7a28bd2",
+  "src/services/LivePassage.cpp": "6412b4764e04a1447466eb476e8aa8fc3311861d3ceb1c786aa51197e6017fbd",
   "include/traffic/LivePassage.h": "1dc2294f5b5bddf09f8a979ebb3c7783847c535eb762eb8eaf771a8f82672730",
   "include/traffic/DisplayService.h": "cf667652b42f6688d5e61481083da83e4a0c99184810d7838fbcede3a633e8bd",
   "src/services/CarDec4Boot.cpp": "0953ad6fc2fe33fc87728bd3fcf7a190a42797905297411e314dca4f36391084",

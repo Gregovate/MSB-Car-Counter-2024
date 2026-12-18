@@ -825,3 +825,14 @@ void noteUnqualifiedClock() {
     // close records the uncertainty in the immutable nightly evidence.
     if(!sessionPrefs.getBool("clock-gap",false))sessionPrefs.putBool("clock-gap",true);
 }
+
+bool journalAllowsClockStep(uint32_t target) {
+    // Even a small backward adjustment must stay after the last committed event.
+    if(!opened || !durable || guardBroken || clean.incident || closingThrough ||
+       vehiclePending || journal.retiring() || journalArchiveBusy() || productionBlocked() ||
+       journal.health()!=traffic::JournalHealth::Ready ||
+       (strcmp(archiveHealth,"IDLE") && strcmp(archiveHealth,"OK") &&
+        strcmp(archiveHealth,"DEFERRED_UNTIL_MIDNIGHT")))return false;
+    const auto* last=journal.latest();
+    return last && last->event.localEpoch && target>last->event.localEpoch;
+}

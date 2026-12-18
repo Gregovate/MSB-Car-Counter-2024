@@ -299,3 +299,8 @@ void drainLivePassages() {
     publishCurrentBeamLevels(false);
     dispatching=false;
 }
+
+// The time service must leave queued vehicle decisions on their original clock.
+bool recordingDecisionsIdle() {
+    return !dispatching && written.load(std::memory_order_acquire)==readCount.load(std::memory_order_acquire);
+}

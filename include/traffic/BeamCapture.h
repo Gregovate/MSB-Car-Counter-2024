@@ -29,3 +29,6 @@ DateTime countEventTime();
 bool countEventClockValid();
 
 const char* beamCaptureHealth();
+
+bool recordingBeamsQuiet();
+bool recordingDecisionsIdle();

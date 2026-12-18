@@ -129,11 +129,75 @@ class TimeTest(unittest.TestCase):
   fields=dict(primary='x'*95,backup='x'*95,active='x'*95,lastServer='x'*95,
     lastSync='2026-12-18 10:59:35',correctionMs=-(2**63),rtc='x'*19,
     rtcAgeSec=2**64-1,system='x'*19,source='Unavailable',health='Time worker unavailable',
-    pending=False,saved=False)
+    pending=False,saved=False,rtcHealth='x'*22,rtcOffsetMs=-(2**63),rtcUncertaintyMs=200,rtcLastSync='x'*19,rtcCorrectionMs=-(2**63))
   self.assertEqual(set(re.findall(r'd\["(\w+)"\]',source)),set(fields))
   self.assertIn('formatTimeStatus(json,sizeof(json))',source)
   length=len(json.dumps(fields,separators=(',',':')))
   capacity=int(re.search(r'counterStatusCapacity = (\d+)',(ROOT/'include/traffic/CounterStatus.h').read_text())[1])
   self.assertLess(length,capacity)
   for device in ['CarCounter','GateCounter']:
-   self.assertLessEqual(5+2+len('msb/traffic/'+device+'/System/timeStatus')+length,768)
+   self.assertLessEqual(5+2+len('msb/traffic/'+device+'/System/timeStatus')+length,1024)
+ def test_actual_recording_clock(self):
+  # Run the production loop reader against a ticking local-civil DS3231.
+  source=(ROOT/'src/services/ParkTime.cpp').read_text()
+  code=source[source.index('DateTime recordingClockNow()'):source.index('void routes()')]
+  stubs=STUBS[:STUBS.index('struct DateTime')] + r"""
+int64_t base=0,shift=0;
+unsigned writes=0;
+bool lost=false,quiet=true,idle=true,window=true,fail=false;
+struct DateTime {
+ time_t raw;
+ tm fields{};
+ DateTime(time_t v):raw(v){gmtime_r(&raw,&fields);}
+ DateTime(int y,int m,int d,int h,int n,int s){
+ fields.tm_year=y-1900;fields.tm_mon=m-1;fields.tm_mday=d;
+ fields.tm_hour=h;fields.tm_min=n;fields.tm_sec=s;raw=timegm(&fields);}
+ int year(){return fields.tm_year+1900;} int hour(){return fields.tm_hour;}
+ int minute(){return fields.tm_min;} int second(){return fields.tm_sec;}
+ uint32_t unixtime(){return raw;} bool isValid(){return true;}
+};
+struct Clock {
+ DateTime now(){return DateTime((base+elapsed+shift)/1000);}
+ bool lostPower(){return lost;}
+ void adjust(DateTime d){++writes;if(!fail)shift=int64_t(d.unixtime())*1000-base-elapsed;}
+}rtc;
+bool clockMaintenanceMinute(int){return window;}
+bool journalAllowsClockStep(uint32_t){return idle;}
+bool officialShowNow(){return false;}bool countsReady(){return true;}
+bool recordingBeamsQuiet(){return quiet;}bool recordingDecisionsIdle(){return quiet;}int recordingYear(){return 2026;}
+namespace parkTime {
+void sampleRtc(){}
+"""
+  check=r"""
+}
+int main(int argc,char**argv){
+ using namespace parkTime;
+ assert(argc==2);String mode=argv[1];
+ setenv("TZ","CST6CDT,M3.2.0,M11.1.0",1);tzset();
+ base=1000LL*DateTime(2026,12,18,mode=="show"?17:13,24,15).unixtime();
+ state.success=base+21600000;state.online=true;state.rtt=20;
+ shift=mode=="ahead"?2100:-1700;
+ if(mode=="offline")state.online=false;
+ if(mode=="busy")quiet=false;
+ if(mode=="slow")state.rtt=450;
+ if(mode=="loss")lost=true;
+ if(mode=="changed")state.pending=true;
+ if(mode=="date")shift=86400000;
+ if(mode=="guard")idle=false;
+ if(mode=="reset")window=false;
+ if(mode=="aligned")shift=75;
+ if(mode=="failed")fail=true;
+ if(mode=="boundary"){base+=43000;state.success+=43000;shift=4000;}
+ for(elapsed=0;elapsed<(mode=="boundary"?1800:12000);elapsed+=25)recordingClockNow();
+ if(mode=="ahead"||mode=="behind"){
+   assert(writes==1 && !strcmp(state.recording,"Aligned") && llabs(state.offset)<100);
+   assert(state.adjusted && ((state.rtcCorrection>0)==(mode=="behind")));
+ }else if(mode=="failed"){assert(writes==1 && strcmp(state.recording,"Aligned"));}
+ else assert(!writes);
+}
+"""
+  unit=stubs+source[source.index('portMUX_TYPE guard'):source.index('String localStamp')]+code+check
+  with tempfile.TemporaryDirectory() as tmp:
+   subprocess.run(['g++','-std=c++11','-Wall','-Wextra','-Werror','-I'+str(ROOT/'include'),'-x','c++','-','-o',tmp+'/clock'],input=unit,text=True,check=True)
+   for case in ('ahead','behind','aligned','busy','show','changed','slow','date','offline','loss','guard','reset','failed','boundary'):
+    subprocess.run([tmp+'/clock',case],check=True)

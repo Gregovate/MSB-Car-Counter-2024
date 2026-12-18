@@ -313,3 +313,8 @@ int operatingSeasonEndDate() {
 int operatingDownDate() {
     return settings.downDate/10000==recordingYear() ? settings.downDate:recordingYear()*10000+1224;
 }
+
+bool clockMaintenanceMinute(int minute) {
+    // Use the active HA schedule, including the earlier entry reset.
+    return minute+30<settings.start && minute+30<settings.start+settings.resetOffset;
+}

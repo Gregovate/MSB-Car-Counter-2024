@@ -198,7 +198,7 @@ void MQTTreconnect() {
     attemptedSlot.store(1);
     ++connectAttempts;
     setReportingPhase(ReportingPhase::Connecting);
-    if (mqtt_client.getBufferSize() < 768) mqtt_client.setBufferSize(768);
+    if (mqtt_client.getBufferSize() < 1024) mqtt_client.setBufferSize(1024);
     mqtt_client.setSocketTimeout(1);
     mqtt_client.setServer(broker.server, broker.port);
     mqtt_client.setCallback(receiveBrokerMessage);

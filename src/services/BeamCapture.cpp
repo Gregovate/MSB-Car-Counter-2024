@@ -240,3 +240,19 @@ DateTime countEventTime() {
     return DateTime(capturedEpoch);
 }
 bool countEventClockValid(){return rtcReady && !rtc.lostPower() && countEventTime().isValid() && countEventTime().year()==recordingYear();}
+
+bool recordingBeamsQuiet() {
+    // Read only. A new edge restarts the quiet period even if both pins cleared.
+    static uint32_t seen=0, since=0;
+    const uint32_t now=millis();
+    const bool usePresentation=livePassagesEnabled();
+    portENTER_CRITICAL(&captureMux);
+    // Car drains presentation and Gate drains accounting. Both tails
+    // advance under this lock. Looking at an unused reader blocks forever.
+    const uint32_t cursor=head;
+    const bool clear=captureOk && !eventActive &&
+        (usePresentation?presentation.tail:accounting.tail)==cursor && !lastPins && !readBeamPins();
+    portEXIT_CRITICAL(&captureMux);
+    if(!clear || seen!=cursor || !since){seen=cursor;since=now;return false;}
+    return uint32_t(now-since)>=10000U;
+}

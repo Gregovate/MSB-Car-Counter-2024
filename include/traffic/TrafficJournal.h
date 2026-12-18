@@ -56,3 +56,5 @@ void setupOccupancyRoutes();
 void noteUnqualifiedClock();
 bool productionCardRejected();
 uint32_t productionStartDate();
+
+bool journalAllowsClockStep(uint32_t target);

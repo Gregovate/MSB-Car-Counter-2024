@@ -17,7 +17,7 @@ String getRtcTimestamp() {
 }
 
 void SetLocalTime() {
-    // Refresh diagnostics only. Never step the recording clock from NTP.
+    // Refresh the telemetry sample. The foreground loop owns guarded RTC corrections.
     parkTime::sampleRtc();
 }
 

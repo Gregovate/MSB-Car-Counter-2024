@@ -7,7 +7,7 @@
 <div id="message" role="status" class="message" hidden></div>
 <section><h2>Time and synchronization</h2>
 <div class="status" id="clocks">Checking clocks…</div>
-<p class="note">Wisconsin local time. The RTC dates vehicle records and resets. The correction shows the last NTP adjustment to the ESP32 system clock.</p>
+<p class="note">Wisconsin local time. The RTC dates vehicle records and resets. Positive RTC offset means the recording clock is ahead of NTP. Corrections wait for quiet daytime minutes. RTC adjustments shown are since boot.</p>
 <details><summary>Time servers</summary>
 <form class="row" id="timeForm" onsubmit="saveTime(event)">
 <label>Park <input id="primary" maxlength="95" required></label>
@@ -51,12 +51,16 @@ async function readTime(){
         }
         const delta=s.correctionMs;
         grid.replaceChildren(
-            metric('Source',s.source),metric('Active NTP server',s.active),
+            metric('Recording clock',s.rtcHealth,s.rtcHealth==='Aligned'),
+            metric('RTC offset',s.rtcOffsetMs==null?'Unavailable':s.rtcOffsetMs+' ± '+s.rtcUncertaintyMs+' ms'),
+            metric('RTC last adjusted',s.rtcLastSync),
+            metric('RTC correction',s.rtcCorrectionMs==null?'None':s.rtcCorrectionMs+' ms'),
+            metric('System source',s.source),metric('Active NTP server',s.active),
             metric('Last sync',s.lastSync+(s.lastServer?' · '+s.lastServer:'')),
-            metric('Correction',delta===null?'Unavailable':(delta>0?'+':'')+delta+' ms'),
+            metric('System correction',delta===null?'Unavailable':(delta>0?'+':'')+delta+' ms'),
             metric('RTC sample',s.rtc+' · '+s.rtcAgeSec+' s ago',s.rtc!=='Unavailable' && s.rtcAgeSec<15),
             metric('System time',s.system),
-            metric('Sync health',s.health,s.source==='NTP'),
+            metric('System sync',s.health,s.source==='NTP'),
             metric('Time settings',s.pending?'Applying':s.saved?'Saved':'Volatile',s.saved));
     }catch(e){grid.textContent='Time status unavailable. Retrying…';}
 }

@@ -2,7 +2,9 @@
 #include <stdint.h>
 #include <string.h>
 
+class DateTime;
 namespace parkTime {
+DateTime recordingClockNow();
 struct Servers { char primary[96], backup[96]; };
 constexpr Servers defaults={"192.168.3.1","time.cloudflare.com"};
 

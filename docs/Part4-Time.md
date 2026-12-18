@@ -1,13 +1,29 @@
 # Firmware Refactoring Part 4 — park time
 
-## MQTT dashboard contract for 2026.12.18.3
+## Recording clock discipline in 2026.12.18.6
+
+Both targets build from the shared .4 line. Car's .5 single-incident image exception is intentionally absent. Do not reinstall .5 for this change. Normal OTA updates preserve the journal and settings. Do not flash during live counting. Greg builds and flashes each counter locally.
+
+The DS3231 supplies local passage timestamps and schedule dates. The foreground loop observes the second tick between consecutive reads within 160 ms. It compares that tick with the most recent NTP reply advanced by elapsed monotonic time, never the age of a cached RTC string. DNS and UDP stay on the background task.
+
+On both HTTP and retained MQTT, check these additional timeStatus fields.
+
+- rtcHealth describes the recording clock. Aligned requires absolute offset plus estimated uncertainty at most 400 ms. Deferred means outside tolerance and waiting for a safe write. Measuring means no current tick measurement. Check RTC date/time requires investigation. The existing health and correctionMs refer to ESP32 system synchronization only.
+- rtcOffsetMs is estimated RTC minus NTP in milliseconds. Positive means fast. rtcUncertaintyMs includes half the tick interval, half network round trip, 5 ms handling and 100 ppm estimated reference drift. Both are null without fresh evidence. These are estimates relative to the selected server. A wrong server or a stalled clock invalidates conclusions about actual time.
+- rtcLastSync and rtcCorrectionMs report the last successful RTC adjustment and estimated signed correction since boot. An already aligned clock needs no write. A write is read back and alignment requires a subsequent measured tick.
+
+Compare fresh reports using the same reference. For a one-second check require both Aligned and absolute difference of offsets plus both uncertainties under 1000 ms. A retained message alone cannot prove freshness. Individual logged passage timestamps still have whole-second resolution. Prior logs remain unchanged.
+
+Corrections require a valid RTC, at most 10 seconds estimated error, a network round trip at most 200 ms, matching local minute and date, and a target strictly later than the latest committed journal timestamp. Writes are confined to seconds 12 through 47, near the start of a second, from 06:00 until before 16:30 and more than 30 minutes before both HA opening and reset. Active show, unsettled storage, pending beam edges or lack of ten quiet seconds prevent adjustment. No automatic date, DST-hour or battery-loss repair. The clock continues offline. Wrong dates or large discrepancies require inspection. No polling delay or wait for a second boundary is introduced.
+
+## MQTT dashboard contract since 2026.12.18.3
 
 Both counters publish a retained JSON snapshot on broker connection and during each 30-second telemetry cycle. Subscribe to the exact case-sensitive topics below.
 
 - Car uses `msb/traffic/CarCounter/System/timeStatus`
 - Gate uses `msb/traffic/GateCounter/System/timeStatus`
 
-The shared formatter also serves GET /timeStatus. Each transport samples at request or publication time. The JSON keys are primary, backup, active, lastServer, lastSync, correctionMs, rtc, rtcAgeSec, system, source, health, pending and saved. Treat null correctionMs as unknown. System and RTC timestamps use Wisconsin local time. Use heartbeat freshness to flag stale retained data. Verify system advances on the next publication. A new snapshot does not force another NTP request. The settings form remains on each device. No MQTT write command was added.
+The shared formatter also serves GET /timeStatus. Each transport samples at request or publication time. The original JSON keys are primary, backup, active, lastServer, lastSync, correctionMs, rtc, rtcAgeSec, system, source, health, pending and saved. Treat null correctionMs as unknown. System and RTC timestamps use Wisconsin local time. Use heartbeat freshness to flag stale retained data. Verify system advances on the next publication. A new snapshot does not force another NTP request. The settings form remains on each device. No MQTT write command was added.
 
 December 17 2026. Car 2026.12.17.3 starts from deployed de4d5e4 (Gate detector and Car arches). Gate 2026.12.17.1 starts from 43fb072. Both use the same ParkTime source, time controls and tests. Branch `review/park-time-20261217`. Greg builds and flashes each matching target locally. The new firmware requires one normal OTA installation per device. Subsequent settings changes run live.
 
@@ -21,7 +37,7 @@ Both counters try 192.168.3.1 first, then time.cloudflare.com via DNS on UDP 123
 
 GET /timeStatus reports Wisconsin local time, configured pair, active host, last successful host and time since boot, signed system correction in ms (positive advances), RTC sample and age, system time, source, health and settings persistence. No prior valid clock means no correction value. The correction estimates network time at receipt using half the round trip. It is not measured RTC drift. A larger first correction is possible because the DS3231 reports whole seconds. The embedded page sends POST /timeSettings with form fields primary and backup and X-Park-Time header.
 
-System time is seeded from a valid local RTC, then set from successful network replies. The DS3231 is deliberately independent. The former once-per-minute system-to-RTC write could repeatedly copy a stale or stepped clock. No NTP response may write the RTC, grant a recording year, rotate folders, alter journal timestamps, or trigger a schedule reset. The RTC continues to control recorded local dates, show windows and daily resets even when the system displays NTP. No historical rows are rewritten. This protects accounting from NTP steps including midnight, year rollover and DST. It does not correct pre-existing RTC drift or automatically repair a dead battery. If the RTC reports power loss or a bad date, inspect it before relying on dated records. Network time alone cannot certify the recording date. ESP32 system time in this build is limited to the signed 32-bit epoch range.
+System time is seeded from a valid local RTC, then set from successful network replies. Only the guarded foreground procedure above may correct the DS3231. Network time cannot assign a recording date or season. ESP32 system time in this build is limited to the signed 32-bit epoch range.
 
 ## Validation
 
