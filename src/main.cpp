@@ -9,6 +9,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 2026.12.18.3 — Retain System/timeStatus with each MQTT heartbeat and reconnect.
  * 2026.12.18.2 — Preserve inherited undated balance across journal cleanup.
  * 2026.12.18.1 — Guard the board role before storage and recover SD holds before opening.
  * 2026.12.17.3 — Add live time servers, RTC fallback and time diagnostics.
@@ -215,7 +216,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "2026.12.18.2";
+const char FWVersion[] = "2026.12.18.3";
 
 #include "traffic/Firmware.h"
 #include "traffic/ParkTime.h"

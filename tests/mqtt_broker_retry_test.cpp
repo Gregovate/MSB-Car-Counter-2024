@@ -121,6 +121,8 @@ std::vector<String> order;
 String lastHeartbeat;
 void publishMQTT(const char* topic,const String& value,bool retain=false) {
     order.emplace_back(topic);
+    if (!std::strcmp(topic,topic_base_path "/System/timeStatus"))
+        assert(retain && value=="clock-snapshot");
     if (!std::strcmp(topic,MQTT_PUB_HEARTBEAT)) { assert(retain);lastHeartbeat=value; }
     if (!std::strcmp(topic,MQTT_PUB_HELLO)) {
         assert(retain && value.find(THIS_MQTT_CLIENT)!=String::npos && value.find(FWVersion)!=String::npos);
@@ -164,6 +166,11 @@ void serviceConnectedBroker();
 #include "../src/services/MqttConnection.cpp"
 #include "../src/services/NetworkService.cpp"
 #include "../src/services/CounterMqttSession.cpp"
+namespace parkTime {
+bool formatTimeStatus(char* out,size_t capacity){
+    return snprintf(out,capacity,"clock-snapshot")==14;
+}
+}
 #include "../src/services/CounterTelemetry.cpp"
 
 void service(unsigned seconds) {
@@ -223,7 +230,7 @@ int main(int argc,char** argv) {
         assert(lastHeartbeat==prefix+"\"exit\":0,\"entranceStamp\":1234,\"inpark\":null,\"rssi\":-45}");
 #endif
         const String fields[]={MQTT_PUB_FIRMWARE, MQTT_PUB_HEARTBEAT, topic_base_path "/System/status",
-            MQTT_PUB_WIFI_RSSI, MQTT_PUB_WIFI_SSID, MQTT_PUB_WIFI_IP, "timing", "settings",
+            topic_base_path "/System/timeStatus", MQTT_PUB_WIFI_RSSI, MQTT_PUB_WIFI_SSID, MQTT_PUB_WIFI_IP, "timing", "settings",
             "alarm", "storage", "hours"};
         for(int pass=0;pass<2;++pass) {
             size_t field=0;
@@ -232,6 +239,7 @@ int main(int argc,char** argv) {
             }
             assert(field==sizeof(fields)/sizeof(*fields));
             assert(std::count(order.begin(),order.end(),topic_base_path "/System/status")==1);
+            assert(std::count(order.begin(),order.end(),topic_base_path "/System/timeStatus")==1);
             order.clear();KeepMqttAlive();
         }
         return 0;

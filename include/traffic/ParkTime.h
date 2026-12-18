@@ -42,5 +42,6 @@ inline int64_t replyMs(const uint8_t* b,int n,const uint8_t* token,unsigned rtt)
 }
 void begin();
 void sampleRtc();
+bool formatTimeStatus(char* out, size_t capacity);
 void routes();
 }

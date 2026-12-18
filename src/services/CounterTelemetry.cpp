@@ -1,6 +1,7 @@
 #include "traffic/Firmware.h"
 #include "traffic/CounterMqttSession.h"
 #include "traffic/CounterStatus.h"
+#include "traffic/ParkTime.h"
 
 namespace {
 // The main loop and the successful reconnect use the same publication order.
@@ -14,6 +15,10 @@ void publishCounterTelemetry(bool reconnecting) {
         char payload[counterStatusCapacity];
         if (formatCounterStatus(payload, sizeof(payload), true))
             publishMQTT(topic_base_path "/System/status", payload, true);
+        // Reuse the packet buffer after the count status has been sent.
+        detectCar();
+        if (parkTime::formatTimeStatus(payload, sizeof(payload)))
+            publishMQTT(topic_base_path "/System/timeStatus", payload, true);
     }
     if (reconnecting) publishReconnectNetworkDiagnostics();
     else publishWifiTelemetry();

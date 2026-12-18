@@ -1,5 +1,14 @@
 # Firmware Refactoring Part 4 — park time
 
+## MQTT dashboard contract for 2026.12.18.3
+
+Both counters publish a retained JSON snapshot on broker connection and during each 30-second telemetry cycle. Subscribe to the exact case-sensitive topics below.
+
+- Car uses `msb/traffic/CarCounter/System/timeStatus`
+- Gate uses `msb/traffic/GateCounter/System/timeStatus`
+
+The shared formatter also serves GET /timeStatus. Each transport samples at request or publication time. The JSON keys are primary, backup, active, lastServer, lastSync, correctionMs, rtc, rtcAgeSec, system, source, health, pending and saved. Treat null correctionMs as unknown. System and RTC timestamps use Wisconsin local time. Use heartbeat freshness to flag stale retained data. Verify system advances on the next publication. A new snapshot does not force another NTP request. The settings form remains on each device. No MQTT write command was added.
+
 December 17 2026. Car 2026.12.17.3 starts from deployed de4d5e4 (Gate detector and Car arches). Gate 2026.12.17.1 starts from 43fb072. Both use the same ParkTime source, time controls and tests. Branch `review/park-time-20261217`. Greg builds and flashes each matching target locally. The new firmware requires one normal OTA installation per device. Subsequent settings changes run live.
 
 ## Operation

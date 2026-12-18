@@ -117,8 +117,23 @@ class TimeTest(unittest.TestCase):
  def test_failover_and_live_change(self):
   with tempfile.TemporaryDirectory() as folder:
    tmp=Path(folder)
-   source=(ROOT/'src/services/ParkTime.cpp').read_text().split('void routes()')[0]
+   source=(ROOT/'src/services/ParkTime.cpp').read_text().split('bool formatTimeStatus(')[0]
    source='\n'.join(x for x in source.splitlines() if not x.startswith('#include'))
    unit=STUBS+'\n#include "traffic/RecordingPolicy.h"\n'+source+'\n}\n'+CHECK
    subprocess.run(['g++','-std=c++11','-Wall','-Wextra','-Werror','-I'+str(ROOT/'include'),'-x','c++','-','-o',str(tmp/'worker')],input=unit,text=True,check=True)
    subprocess.run([tmp/'worker'],timeout=4,check=True)
+
+ def test_time_contract_and_maximum_packet(self):
+  import json,re
+  source=(ROOT/'src/services/ParkTime.cpp').read_text()
+  fields=dict(primary='x'*95,backup='x'*95,active='x'*95,lastServer='x'*95,
+    lastSync='2026-12-18 10:59:35',correctionMs=-(2**63),rtc='x'*19,
+    rtcAgeSec=2**64-1,system='x'*19,source='Unavailable',health='Time worker unavailable',
+    pending=False,saved=False)
+  self.assertEqual(set(re.findall(r'd\["(\w+)"\]',source)),set(fields))
+  self.assertIn('formatTimeStatus(json,sizeof(json))',source)
+  length=len(json.dumps(fields,separators=(',',':')))
+  capacity=int(re.search(r'counterStatusCapacity = (\d+)',(ROOT/'include/traffic/CounterStatus.h').read_text())[1])
+  self.assertLess(length,capacity)
+  for device in ['CarCounter','GateCounter']:
+   self.assertLessEqual(5+2+len('msb/traffic/'+device+'/System/timeStatus')+length,768)

@@ -1,5 +1,6 @@
 #include "traffic/Firmware.h"
 #include "traffic/ParkTime.h"
+#include "traffic/CounterStatus.h"
 #include "traffic/RecordingPolicy.h"
 #include <Preferences.h>
 #include <WiFiUdp.h>
@@ -177,27 +178,38 @@ void begin(){
         state.health="Time worker unavailable";
 }
 
+// Both transports use one RAM snapshot. Publishing never requests an NTP
+// exchange, reads the RTC bus, adjusts time or writes settings.
+bool formatTimeStatus(char* out, size_t capacity){
+    const State s=snapshot();
+    JsonDocument d;
+    d["primary"]=s.servers.primary;
+    d["backup"]=s.servers.backup;
+    d["active"]=s.online?s.lastServer:"None";
+    d["lastServer"]=s.lastServer;
+    d["lastSync"]=s.success?localStamp(s.success):String("None since boot");
+    if(s.measured)d["correctionMs"]=s.correction;
+    else d["correctionMs"]=nullptr;
+    d["rtc"]=localStamp(s.rtcMs);
+    d["rtcAgeSec"]=(monotonic()-s.sampled)/1000;
+    const int64_t now=systemMs();
+    d["system"]=localStamp(now>=1767225600000LL?now:0);
+    d["source"]=s.online?"NTP":(s.rtcMs && s.fallback)?"RTC":"Unavailable";
+    d["health"]=s.health;
+    d["pending"]=s.pending;
+    d["saved"]=s.saved;
+    if(d.overflowed()) return false;
+    const size_t length=measureJson(d);
+    return length<capacity && serializeJson(d,out,capacity)==length;
+}
+
 void routes(){
     server.on("/timeStatus",HTTP_GET,[](AsyncWebServerRequest* r){
-        const State s=snapshot();
-        JsonDocument d;
-        d["primary"]=s.servers.primary;
-        d["backup"]=s.servers.backup;
-        d["active"]=s.online?s.lastServer:"None";
-        d["lastServer"]=s.lastServer;
-        d["lastSync"]=s.success?localStamp(s.success):String("None since boot");
-        if(s.measured)d["correctionMs"]=s.correction;
-        else d["correctionMs"]=nullptr;
-        d["rtc"]=localStamp(s.rtcMs);
-        d["rtcAgeSec"]=(monotonic()-s.sampled)/1000;
-        const int64_t now=systemMs();
-        d["system"]=localStamp(now>=1767225600000LL?now:0);
-        d["source"]=s.online?"NTP":(s.rtcMs && s.fallback)?"RTC":"Unavailable";
-        d["health"]=s.health;
-        d["pending"]=s.pending;
-        d["saved"]=s.saved;
-        String json;
-        serializeJson(d,json);
+        char json[counterStatusCapacity];
+        if(!formatTimeStatus(json,sizeof(json))){
+            r->send(503,"text/plain","Time snapshot unavailable");
+            return;
+        }
         auto* response=r->beginResponse(200,"application/json",json);
         response->addHeader("Cache-Control","no-store");
         r->send(response);
