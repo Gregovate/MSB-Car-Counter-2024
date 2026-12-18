@@ -132,6 +132,14 @@ int main(int argc,char** argv) {
         reject(4,[](JournalRecord& r){r.counts.official[17]=1;});
         reject(4,[](JournalRecord& r){r.counts.showResetDate=r.counts.date;});
         assert(prove());
+        // An inherited balance is unchanged from the first checkpoint
+        // through the next midnight. The earlier single-row mutation fails.
+        auto inherited=flash;
+        for(auto& r:inherited.records){
+            r.reserved=1;
+            r.checksum=journalHash(&r,offsetof(JournalRecord,checksum));
+        }
+        assert(auditHeldShows(inherited,sd,job,proof));
         // Two consecutive complete shows share the midnight checkpoint.
         auto two=flash;auto card=sd;auto range=job;
         for(unsigned i=0;i<5;++i) {

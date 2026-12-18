@@ -148,7 +148,7 @@ void sealCleanJournalDay(uint32_t date,bool outputsComplete) {
     // here; the overnight service performs the tail read and persists proof.
     const auto* snapshot=journal.snapshot();
     if (!snapshot || !productionActive()) return;
-    closingComplete=outputsComplete && sdAvailable && date<snapshot->date && !journal.pendingCount();
+    closingComplete=outputsComplete && sdAvailable && date<snapshot->date && !journal.pendingBlocksCleanup();
     closingThrough=journal.sequence();
     closingPassage=(lastPassage.date==date)?lastPassage:PassageTail{};
     lastPassage={};
@@ -186,7 +186,7 @@ bool acknowledgeStorageRecovery(const char* token) {
     loadSDGuard();
     if (!guardLoaded || guardBroken || !clean.incident || !readyToReview || !sdAvailable ||
         !countsReady() || !opened || !productionActive() ||
-        journal.pendingCount() || readyToReview<clean.affectedThrough) return false;
+        journal.pendingBlocksCleanup() || readyToReview<clean.affectedThrough) return false;
     char expected[40];snprintf(expected,sizeof(expected),"%lu,%lu",
         (unsigned long)clean.incident,(unsigned long)readyToReview);
     if (strcmp(expected,token) || !productionCardMatches() || !verifyCurrentSDCheckpoint()) return false;
@@ -211,7 +211,7 @@ void initializeTrafficJournal() {
     opened=journal.open(partition.begin());health=storeHealth();durable=opened && journal.snapshot();
     bootThrough=journal.sequence();
     bootOnlyCheckpoint=opened && journal.latest() && journal.oldestRetainedSequence()==bootThrough &&
-        journal.latest()->event.kind==3 && journal.snapshot() && !journal.pendingCount();
+        journal.latest()->event.kind==3 && journal.snapshot() && !journal.pendingBlocksCleanup();
     // No automatic formatting/mounting; unknown existing contents survive.
     Serial.printf("Traffic journal: %s; slots=%lu\n",health,(unsigned long)journal.availableSlots());
 }
@@ -276,12 +276,12 @@ bool verifyMixedPatrolBank(uint32_t date) {
     if (cursor<journal.sequence()) {
         traffic::JournalRecord next{};
         if (!journal.readRecentRecord(cursor+1,next) || next.event.kind!=3 ||
-            next.reserved || next.counts.date!=date || !next.counts.officialComplete) blocked=true;
+            next.reserved!=journal.pendingCount() || next.counts.date!=date || !next.counts.officialComplete) blocked=true;
         for (auto n:next.counts.official) if (n) blocked=true;
         if (blocked) return false; // New official or unassigned events need their own close.
         cursor=next.sequence;return true;
     }
-    if (!productionCardMatches() || journal.pendingCount() || !persistCountState() ||
+    if (!productionCardMatches() || journal.pendingBlocksCleanup() || !persistCountState() ||
         !verifyCurrentSDCheckpoint()) {
         noteStorageIncident("SD_RELEASE_PROOF_FAILED");return true;
     }
@@ -307,7 +307,7 @@ bool servicePrebootPassageAudit() {
         (clean.affectedThrough>clean.through ? clean.affectedThrough : clean.through);
     const bool prebootOnly=clean.incident && !strcmp(clean.reason,"PREBOOT_PASSAGE_UNCONFIRMED");
     const bool eligible=opened && sdAvailable && countsReady() && guardLoaded && !guardBroken &&
-        !closingThrough && !journal.retiring() && !journal.pendingCount() && first>=session.floor &&
+        !closingThrough && !journal.retiring() && !journal.pendingBlocksCleanup() && first>=session.floor &&
         (dayClose ? (first && clean.affectedThrough>=first && clean.affectedThrough<=through &&
                      journal.health()==traffic::JournalHealth::Ready) :
                     (clean.first>first && clean.through && (!clean.incident || prebootOnly)));
@@ -415,7 +415,7 @@ void serviceCleanNight() {
     if (guardDirty) {if (!saveSDGuard()) return;guardDirty=false;}
     const uint32_t date=now.year()*10000UL+now.month()*100UL+now.day();
     if (currentTimeMinute>=360 || now.hour()>=6) {
-        if (!journal.snapshot() || journal.snapshot()->date!=date || journal.pendingCount() ||
+        if (!journal.snapshot() || journal.snapshot()->date!=date || journal.pendingBlocksCleanup() ||
             hourlyCsvBusy() || officialShowNow()) {archiveHealth="WAITING_FOR_BASELINE";return;}
     }
     if (clean.incident && !recoveryCursor && !haveRecord && !productionCardMatches()) {
@@ -463,7 +463,7 @@ void serviceCleanNight() {
         // operator inspects/restores the CSVs before acknowledging this incident.
         if (recoveryCursor>=clean.affectedThrough && recoveryCursor) {
             const auto incident=clean.incident;
-            if (!readyToReview && !journal.pendingCount() && productionCardMatches() &&
+            if (!readyToReview && !journal.pendingBlocksCleanup() && productionCardMatches() &&
                 persistCountState() && verifyCurrentSDCheckpoint() && clean.incident==incident &&
                 recoveryCursor==journal.sequence()) readyToReview=recoveryCursor;
             archiveHealth=readyToReview?"RECOVERY_SAVED_NEEDS_REVIEW":"WAITING_FOR_SD_CHECKPOINT";

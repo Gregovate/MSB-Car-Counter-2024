@@ -9,6 +9,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 2026.12.18.2 — Preserve inherited undated balance across journal cleanup.
  * 2026.12.18.1 — Guard the board role before storage and recover SD holds before opening.
  * 2026.12.17.3 — Add live time servers, RTC fallback and time diagnostics.
  * 2026.12.17.2 — Use Gate PassagePolicy directly with the HA delay.
@@ -214,7 +215,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "2026.12.18.1";
+const char FWVersion[] = "2026.12.18.2";
 
 #include "traffic/Firmware.h"
 #include "traffic/ParkTime.h"

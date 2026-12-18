@@ -1,5 +1,15 @@
 # Production journal maintenance
 
+## 2026.12.18.2 • Inherited unassigned events
+
+Field observation on Car at 11:01 CST on December 18. The counter reported 4 daily entries, 13,246 season entries, 1,521 free records and one unassigned event. The unassigned count had been reported in November. A healthy NTP clock does not recover the missing date of that event. Never add it to a show by guessing.
+
+Version .1 treated any positive pending balance as a new undated event and blocked the audit and daytime recovery. Version .2 permits normal maintenance when every retained record at boot is schema 2 with the same balance and none is itself an undated event. A new event or changed balance blocks that exception. The surviving checkpoint retains the balance. The MQTT review warning remains until separate reconciliation. No command clears or assigns it here.
+
+The earlier SD fault still needs its own evidence. An intact history can clear automatically. If the audit fails, preserve the recovery files for review. WAITING_FOR_BASELINE can also indicate a date mismatch, missing checkpoint, active hourly export or active show. Do not reset the production session to clear it.
+
+Clock diagnostics are under Time and synchronization below Storage and recovery, or GET /timeStatus. A correction is the last adjustment to ESP32 system time in milliseconds. The RTC remains independent for recording and reset decisions.
+
 ## 2026.12.18.1 • December 18 pre-show recovery and board protection
 
 The field reports were Car 2026.12.17.2 at .31 with WRITE_VERIFY_FAIL and 1,524 free slots and Gate 2026.12.14.1 at .30 with SD_CARD_MISMATCH and 2,051 free slots. Those are retained incident reasons. They do not prove either card is currently bad. Keep both originals and the Home Assistant season backups. Never format a card or reset the production session to clear an alert.

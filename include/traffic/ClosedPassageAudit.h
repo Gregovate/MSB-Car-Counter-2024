@@ -195,7 +195,7 @@ template<class Flash, class FS> bool auditClosedPassages(Flash& flash, FS& fs, c
     CountRecord close{};
     uint32_t next=range.first, ordinal=0, day=0, hours[24]{};
     bool rolled=false, reset=false, sealed=false;
-    uint32_t season=0;
+    uint32_t season=0,carried=0;
     DayCloseProof tail{};
     char row[192], dateText[12]{};
     const unsigned older=range.bankFirst[1] && (!range.bankFirst[0] || range.bankFirst[1]<range.bankFirst[0]) ? 1:0;
@@ -208,7 +208,10 @@ template<class Flash, class FS> bool auditClosedPassages(Flash& flash, FS& fs, c
             if (r.commit!=journalCommit) continue;
             if (!validJournalRecord(r)) return false;
             if (r.sequence<range.first) continue;
-            if (r.sequence!=next++ || r.reserved || (r.event.kind!=1 && r.event.kind!=3 && r.event.kind!=8) ||
+            // A repeated schema-2 balance is metadata. Never accept a
+            // change in it, or a kind-2 undated event, as a dated passage.
+            if (next==range.first && r.schema==2 && r.event.kind==3) carried=r.reserved;
+            if (r.sequence!=next++ || r.reserved!=carried || (r.event.kind!=1 && r.event.kind!=3 && r.event.kind!=8) ||
                 !r.counts.officialComplete || r.counts.date/10000!=range.year) return false;
             if (!day) {
                 day=r.counts.date;

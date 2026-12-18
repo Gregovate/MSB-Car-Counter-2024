@@ -69,6 +69,9 @@ template<class Store> class JournalStore {
     CountRecord latestCounts{};
     unsigned latestCountsBank=2;
     uint32_t pending=0,correctionEpoch=0;
+    // Only an unchanged balance carried by every surviving record at boot
+    // can outlive cleanup. A real undated event still protects its raw row.
+    uint32_t carriedAtBoot=0;
     uint32_t cursorAfter=0,cursorSlot=0,cursorGeneration=0;unsigned cursorBank=0;
     // A retirement starts only after verification and a committed receipt. Keep
     // its physical progress independent of the current SD card and window.
@@ -178,6 +181,10 @@ public:
     const JournalRecord* latest()const{return latestSequence?&latestRecord:nullptr;}
     const CountRecord* snapshot()const{return latestCounts.date?&latestCounts:nullptr;}
     uint32_t pendingCount()const{return pending;}
+    bool pendingBlocksCleanup()const{
+        return pending && (!ready || pending!=carriedAtBoot ||
+            latestRecord.schema!=2 || latestRecord.reserved!=pending);
+    }
     uint32_t correctionNonce()const{return correctionEpoch;}
     void carryPending(uint32_t value){if(value>pending)pending=value;}
     // One bounded archive operation per service pass, never a whole-night replay.
@@ -221,6 +228,8 @@ public:
     // partition, and >=1 MiB before allowing ANY access. Runtime adapter enforces it.
     bool open(bool approvedLayout) {
         retiringBank=-1;eraseOffset=0;
+        carriedAtBoot=0;
+        bool uniform=true;
         ready=false;status=JournalHealth::NotOpened;latestSequence=0;latestRecord={};latestCounts={};latestCountsBank=2;pending=0;correctionEpoch=0;
         bankReady[0]=bankReady[1]=false;nextSlot[0]=nextSlot[1]=0;cursorAfter=cursorSlot=cursorGeneration=0;
         firstSequence[0]=firstSequence[1]=lastSequence[0]=lastSequence[1]=0;
@@ -248,6 +257,8 @@ public:
                 if(!validJournalRecord(r) || r.sequence<=lastSequence[b]) {
                     status=JournalHealth::Corrupt;return false;
                 }
+                if(!latestSequence)carriedAtBoot=r.reserved;
+                if(r.schema!=2 || r.event.kind==2 || r.reserved!=carriedAtBoot)uniform=false;
                 if(!firstSequence[b])firstSequence[b]=r.sequence;
                 lastSequence[b]=r.sequence;
                 if(r.sequence>latestSequence){latestSequence=r.sequence;latestRecord=r;}
@@ -265,6 +276,7 @@ public:
            !(lastSequence[0]<firstSequence[1] || lastSequence[1]<firstSequence[0])) {
             status=JournalHealth::Corrupt;return false;
         }
+        if(!uniform)carriedAtBoot=0;
         if(latestRecord.schema==2)pending=latestRecord.reserved;
         ready=true;status=JournalHealth::Ready;return true;
     }
@@ -401,6 +413,7 @@ private:
         lastSequence[b]=r.sequence;
         latestSequence=r.sequence;latestRecord=check;correctionEpoch=r.event.correctionEpoch;
         if(validCountRecord(counts)){latestCounts=counts;latestCountsBank=b;}
+        if(event.kind==2 || r.reserved!=carriedAtBoot)carriedAtBoot=0;
         pending=r.reserved;
         return JournalAppend::Durable;
     }

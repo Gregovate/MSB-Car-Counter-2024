@@ -23,5 +23,5 @@ class CleanNightPolicy(unittest.TestCase):
             for case in ('healthy','power','failure','offline','interrupt','foreign','broken','mixed','full','missed-close','bad-tail','card-swap','patrol','patrol-power','protected','six-am','audit-day','audit-overnight','audit-damaged','audit-swap','audit-race',
                          'close-day','close-night','close-next','close-damaged','close-race',
                          'close-swap','close-checkpoint','close-busy','close-open','close-start',
-                         'close-nvs','close-patrol','probe-car','probe-gate','probe-race','probe-multi'):
+                         'close-nvs','close-patrol','probe-car','probe-gate','probe-race','probe-multi','probe-carried','probe-new'):
                 subprocess.run([str(exe),case],check=True, timeout=12)

@@ -362,7 +362,9 @@ void serviceCountState(bool allowPeriodicCheckpoint) {
         bool hadOfficial = false;
         for (auto bucket : officialHourly) if (bucket) hadOfficial = true;
         // Use the day being closed, even if MQTT already applied tomorrow's settings.
-        const bool outputsComplete = officialCountsComplete && !pendingVehicles &&
+        // The journal separately checks that the unresolved balance is
+        // unchanged since boot. Never seal a count missing from flash.
+        const bool outputsComplete = officialCountsComplete && pendingVehicles==journalPendingVehicles() &&
             (!hadOfficial || (completedShowSummaryDate==closingDate &&
                               hourlyExportHealth=="OK" && !hourlyCsvBusy()));
         if (today/10000==countDate/10000) {

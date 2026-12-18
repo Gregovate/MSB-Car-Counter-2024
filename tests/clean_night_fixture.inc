@@ -87,6 +87,7 @@ int main(int argc,char** argv){
     if(mode=="broken"){nvsOK=false;loadSDGuard();assert(guardBroken);drive(20);assert(!flash.eraseBytes);return 0;}
     if(mode=="mixed" || mode.find("audit-")==0){for(unsigned n=1;n<=6;++n)add(n,20261203);reopen();}
     else loadSDGuard();
+    if(mode=="probe-carried" || mode=="probe-new") journal.carryPending(1);
     const unsigned total=mode=="full"?2*journalSlots-1:1700;
     for(unsigned n=mode=="mixed" || mode.find("audit-")==0?7:1;n<=total;++n)add(n,20261203);
     if(mode=="interrupt") {
@@ -117,6 +118,13 @@ int main(int argc,char** argv){
         noteStorageIncident(reason);
         reopen();
         currentTimeMinute=minute=645;
+        if(mode=="probe-new"){
+            JournalEvent unknown{};unknown.kind=2;unknown.beforeDaily=2;
+            assert(journal.append(unknown,next(total+1,20261204))==JournalAppend::Durable);
+            reopen();const auto held=flash.bytes;drive(9000);
+            assert(journal.pendingBlocksCleanup() && clean.incident && held==flash.bytes && !readyToReview);
+            return 0;
+        }
         passageAudit.pass=mode!="probe-multi";
         const auto original=flash.bytes;
         drive(1);assert(passageAudit.strict && clean.incident);
@@ -133,6 +141,11 @@ int main(int argc,char** argv){
             currentTimeMinute=minute=645;drive(12000);
         } else assert(!archiveWorker.copies);
         assert(!clean.incident && journal.availableSlots()==3249 && journal.snapshot()->daily==total+1);
+        if(mode=="probe-carried"){
+            reopen();assert(journal.pendingCount()==1 && !journal.pendingBlocksCleanup());
+            assert(journal.latest()->reserved==1 && journal.snapshot()->daily==total+1);
+            journal.carryPending(2);assert(journal.pendingBlocksCleanup());
+        }
         return 0;
     }
     if (mode.find("close-")==0) {
