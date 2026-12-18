@@ -36,6 +36,13 @@ The December 16 entrance recordings predate the Car adjustment. Use a separate d
 
 ## December 17 firmware investigation
 
+> **Correction after recovering Part 3 / Part 4 handoff:** The latest reported installed Car firmware was **2026.12.16.2**, not main's 2026.12.14.3. Its source is preserved at **434fd209bbd12e9396cabdab9a15720ee7026a7b** on the review history; branch **review/car-continuous-a-20261216** subsequently contains **2026.12.16.3**, reported uncompiled/unflashed in the handoff. Tests below that used main .14.3 are historical algorithm demonstrations, **not reproductions of today's installed firmware**. In particular, the held-A double-count reproduction must not be attributed to .16.2: that version requires a fresh A activation and rejects reuse.
+>
+> Recovered chronology: December 12 morning devices reported 26.12.07.1-review; later that day .12.1 and then .12.2 were reported installed. **December 13 was the first reported bad night after the reliable run.** Four exact successful-night dates were not recovered; do not invent them or ask Greg to reconstruct evidence already recorded in Part 3. December 14 changes cannot be the initiating cause of December 13's regression.
+>
+> The .16.2 detector requires continuous A qualification and an A-only fresh start. An A clear before B arrives terminates the approach; if A returns with B already occupied, Waiting cannot restart it. This is a concrete rejection path documented in the December 16 review, distinct from .14.3 held-A reuse. Prior replays already predicted counts for two field misses (81 and 87), so a policy-only explanation is incomplete. The current review candidate's diagnostic history was not reported deployed. Continue from the correct review source and the original field evidence. No threshold change, firmware rollback or new release is authorized by these historical test results alone.
+
+
 Reviewed source: Car main at 4e489edb170af98dbcb6fc104a9fac5e64e261b7 (FWVersion 2026.12.14.3), Gate main at 1ac9b658959ea0007aa17d51107e715acc2f549f. This identifies reviewed source, not an independently read running-device version.
 
 The December 17 recording was reconstructed from six verified ZIP parts, 1,234,239,948 bytes; SHA-256 9659d4901686c01f8d00823367963b879a4aff7acdb435a691a1595568fd51e9. Source video: https://drive.google.com/file/d/1rSP-92ozHPwLs7vas7F-A730B9Bx9-fD/view
