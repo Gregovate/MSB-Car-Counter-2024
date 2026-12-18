@@ -87,6 +87,12 @@ void loadSDGuard() {
     }
     clean.floor=session.floor;clean.sessionDate=session.date;
     if (clean.through>journal.sequence() || clean.reviewedThrough>journal.sequence()) {guardBroken=true;return;}
+    // Resume an interrupted, explicitly reviewed interval only at its
+    // exact saved endpoint. A later undated passage needs its own evidence.
+    if (!clean.incident && clean.reviewedThrough && clean.reviewedThrough==journal.sequence()) {
+        journal.retainReviewedBalance(clean.reviewedThrough);
+        finishRecoveryBeforeOpening=true;
+    }
     trackedFrom=clean.covers(bootThrough) ? clean.first :
         (bootOnlyCheckpoint && bootThrough ? bootThrough : bootThrough+1);
 }
@@ -186,7 +192,7 @@ bool acknowledgeStorageRecovery(const char* token) {
     loadSDGuard();
     if (!guardLoaded || guardBroken || !clean.incident || !readyToReview || !sdAvailable ||
         !countsReady() || !opened || !productionActive() ||
-        journal.pendingBlocksCleanup() || readyToReview<clean.affectedThrough) return false;
+        !journal.pendingCheckpointReady() || readyToReview!=journal.sequence() || readyToReview<clean.affectedThrough) return false;
     char expected[40];snprintf(expected,sizeof(expected),"%lu,%lu",
         (unsigned long)clean.incident,(unsigned long)readyToReview);
     if (strcmp(expected,token) || !productionCardMatches() || !verifyCurrentSDCheckpoint()) return false;
@@ -200,6 +206,7 @@ bool acknowledgeStorageRecovery(const char* token) {
     clean.first=clean.through=0;bootThrough=journal.sequence();trackedFrom=bootThrough+1;
     readyToReview=recoveryCursor=0;guardDirty=false;
     if (!saveSDGuard()) return false;
+    journal.retainReviewedBalance(confirmed);
     finishRecoveryBeforeOpening=true;
     publishMQTT((String(topic_base_path)+"/System/sd/health").c_str(),"OK",true);
     return true;
@@ -394,7 +401,7 @@ void serviceCleanNight() {
     if (!opened || !countsReady() || !sdAvailable || !guardLoaded || guardBroken) {
         archiveWorker.invalidate();haveRecord=false;progress={};
         archiveHealth=guardBroken?"SD_RECOVERY_STATE_UNAVAILABLE":!opened?"FLASH_NOT_READY":
-            !sdAvailable?"SD_OFFLINE_FLASH_ONLY":"WAITING_FOR_BASELINE";return;
+            !sdAvailable?"SD_OFFLINE_FLASH_ONLY":!guardLoaded?"WAITING_FOR_SD_GUARD":"WAITING_FOR_COUNTS";return;
     }
     // Clean nights retain the normal midnight window. A storage incident
     // can also save evidence before opening. A hold never authorizes erase.
@@ -415,9 +422,17 @@ void serviceCleanNight() {
     if (guardDirty) {if (!saveSDGuard()) return;guardDirty=false;}
     const uint32_t date=now.year()*10000UL+now.month()*100UL+now.day();
     if (currentTimeMinute>=360 || now.hour()>=6) {
-        if (!journal.snapshot() || journal.snapshot()->date!=date || journal.pendingBlocksCleanup() ||
-            hourlyCsvBusy() || officialShowNow()) {archiveHealth="WAITING_FOR_BASELINE";return;}
+        if (!journal.snapshot()) {archiveHealth="NO_FLASH_CHECKPOINT";return;}
+        if (journal.snapshot()->date!=date) {archiveHealth="CHECKPOINT_DATE_MISMATCH";return;}
+        if (officialShowNow()) {archiveHealth="SHOW_ACTIVE";return;}
+        if (hourlyCsvBusy()) {archiveHealth="WAITING_FOR_HOURLY_EXPORT";return;}
+        // Pending data blocks automatic approval, never the independent
+        // recovery copy. The incident branch always returns before erase.
+        if (!clean.incident && journal.pendingBlocksCleanup()) {
+            archiveHealth="UNASSIGNED_RECORD_HELD";return;
+        }
     }
+    if (readyToReview && readyToReview!=journal.sequence()) readyToReview=0;
     if (clean.incident && !recoveryCursor && !haveRecord && !productionCardMatches()) {
         archiveHealth="SD_CARD_MISMATCH";return;
     }
@@ -463,9 +478,13 @@ void serviceCleanNight() {
         // operator inspects/restores the CSVs before acknowledging this incident.
         if (recoveryCursor>=clean.affectedThrough && recoveryCursor) {
             const auto incident=clean.incident;
-            if (!readyToReview && !journal.pendingBlocksCleanup() && productionCardMatches() &&
+            if (!journal.pendingCheckpointReady()) {
+                readyToReview=0;archiveHealth="UNASSIGNED_CHECKPOINT_REQUIRED";return;
+            }
+            if (!readyToReview && productionCardMatches() &&
                 persistCountState() && verifyCurrentSDCheckpoint() && clean.incident==incident &&
-                recoveryCursor==journal.sequence()) readyToReview=recoveryCursor;
+                recoveryCursor==journal.sequence() && rawVerifiedThrough==recoveryCursor)
+                readyToReview=recoveryCursor;
             archiveHealth=readyToReview?"RECOVERY_SAVED_NEEDS_REVIEW":"WAITING_FOR_SD_CHECKPOINT";
         } else archiveHealth="SD_RECOVERY_REQUIRED";
         return;

@@ -1,5 +1,14 @@
 # Production journal maintenance
 
+## 2026.12.18.4 • Separate recovery copying from approval
+
+Car 2026.12.18.3 reported WAITING_FOR_BASELINE with 1,520 free slots at 11:15:59 local on December 18. That status combined several checks. It cannot identify a particular failure from MQTT. The new timeStatus message confirmed primary NTP operation. Clock changes will not clear a storage hold.
+
+Production recovery now identifies the waiting condition. WAITING_FOR_HOURLY_EXPORT pauses for an hourly file operation. NO_FLASH_CHECKPOINT and CHECKPOINT_DATE_MISMATCH protect missing or inconsistent dates. SHOW_ACTIVE protects counting. WAITING_FOR_COUNTS and WAITING_FOR_SD_GUARD protect incomplete startup.
+
+An active incident can save raw records even if a new or mixed unassigned balance blocks automatic cleanup. SAVING_RECOVERY means leave the device running. GET /occupancyJournal reports last, the raw sequence verified this boot, which is not a vehicle count. Free space need not rise during copying. An ordinary clean night still requires no operator intervention.
+
+UNASSIGNED_CHECKPOINT_REQUIRED means the latest dated checkpoint does not yet carry the pending balance. Preserve the data. RECOVERY_SAVED_NEEDS_REVIEW permits a review after comparing backups, passage rows, reports and closing counts. An updated journal invalidates the prior token. Explicit acknowledgement requires the matching verified endpoint, production card and count checkpoint. The counter checks the archived records again before releasing a bank. Recovery does not credit an undated event to any night or dismiss its independent MQTT review flag. Do not use a forced reset to gain capacity.
 ## 2026.12.18.2 • Inherited unassigned events
 
 Field observation on Car at 11:01 CST on December 18. The counter reported 4 daily entries, 13,246 season entries, 1,521 free records and one unassigned event. The unassigned count had been reported in November. A healthy NTP clock does not recover the missing date of that event. Never add it to a show by guessing.

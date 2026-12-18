@@ -185,6 +185,18 @@ public:
         return pending && (!ready || pending!=carriedAtBoot ||
             latestRecord.schema!=2 || latestRecord.reserved!=pending);
     }
+    // An operator can review a mixed interval only once its raw rows have
+    // been copied. The surviving *dated* checkpoint must carry the entire
+    // unresolved balance. Never turn that balance into assigned traffic.
+    bool pendingCheckpointReady()const{
+        return !pending || (ready && latestRecord.schema==2 &&
+            latestRecord.event.kind!=2 && latestRecord.reserved==pending &&
+            validCountRecord(latestRecord.counts));
+    }
+    void retainReviewedBalance(uint32_t through){
+        if(through && through==latestSequence && pendingCheckpointReady())
+            carriedAtBoot=pending;
+    }
     uint32_t correctionNonce()const{return correctionEpoch;}
     void carryPending(uint32_t value){if(value>pending)pending=value;}
     // One bounded archive operation per service pass, never a whole-night replay.

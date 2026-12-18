@@ -120,9 +120,22 @@ int main(int argc,char** argv){
         currentTimeMinute=minute=645;
         if(mode=="probe-new"){
             JournalEvent unknown{};unknown.kind=2;unknown.beforeDaily=2;
-            assert(journal.append(unknown,next(total+1,20261204))==JournalAppend::Durable);
+            assert(journal.append(unknown,CountRecord{})==JournalAppend::Durable);
             reopen();const auto held=flash.bytes;drive(9000);
             assert(journal.pendingBlocksCleanup() && clean.incident && held==flash.bytes && !readyToReview);
+            assert(archiveWorker.files.size()==total+2 && archiveWorker.files.at(total+2).event.kind==2);
+            assert(!strcmp(archiveHealth,"UNASSIGNED_CHECKPOINT_REQUIRED"));
+            add(total+3,20261204,3);
+            drive(20);assert(readyToReview==total+3 && !flash.eraseBytes);
+            auto stale="992,"+std::to_string(readyToReview);
+            add(total+4,20261204,3);
+            assert(!acknowledgeStorageRecovery(stale.c_str()));
+            drive(20);assert(readyToReview==total+4 && !flash.eraseBytes);
+            assert(acknowledgeStorageRecovery(("992,"+std::to_string(readyToReview)).c_str()));
+            finishRecoveryBeforeOpening=false;reopen();drive(12000);
+            assert(journal.availableSlots()==3249 && !clean.incident);
+            reopen();assert(journal.pendingCount()==2 && journal.snapshot()->daily==total+4);
+            assert(archiveWorker.files.at(total+2).event.beforeDaily==2);
             return 0;
         }
         passageAudit.pass=mode!="probe-multi";

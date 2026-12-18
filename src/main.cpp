@@ -9,6 +9,7 @@
  * Older original history is preserved in docs/Firmware_History.md.
  *
  * CHANGELOG — newest first
+ * 2026.12.18.4 — Save raw recovery evidence before pending-event review and report distinct blockers.
  * 2026.12.18.3 — Retain System/timeStatus with each MQTT heartbeat and reconnect.
  * 2026.12.18.2 — Preserve inherited undated balance across journal cleanup.
  * 2026.12.18.1 — Guard the board role before storage and recover SD holds before opening.
@@ -216,7 +217,7 @@
  */
 #include "traffic/NightlyCsv.h"
 #include "traffic/FirmwareVersion.h"
-const char FWVersion[] = "2026.12.18.3";
+const char FWVersion[] = "2026.12.18.4";
 
 #include "traffic/Firmware.h"
 #include "traffic/ParkTime.h"
